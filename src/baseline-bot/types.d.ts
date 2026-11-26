@@ -1,0 +1,210 @@
+/*
+ * MIT License
+ *
+ * Zero-dependency TypeScript declarations for Euchre Bot Arena Protocol v1.0
+ * and the baseline-bot server template.
+ */
+
+import type * as http from 'http';
+
+/** Canonical table seat: North, East, South, West (N/S vs E/W). */
+export type Seat = 'N' | 'E' | 'S' | 'W';
+
+/** Canonical lowercase suit code matching euchre-game-notation. */
+export type Suit = 's' | 'h' | 'c' | 'd';
+
+/** Canonical 2-character card code (rank 9/T/J/Q/K/A + lowercase suit). */
+export type Card =
+  | '9s' | '9h' | '9c' | '9d'
+  | 'Ts' | 'Th' | 'Tc' | 'Td'
+  | 'Js' | 'Jh' | 'Jc' | 'Jd'
+  | 'Qs' | 'Qh' | 'Qc' | 'Qd'
+  | 'Ks' | 'Kh' | 'Kc' | 'Kd'
+  | 'As' | 'Ah' | 'Ac' | 'Ad';
+
+export type DecisionType = 'BID_ROUND_1' | 'BID_ROUND_2' | 'DISCARD' | 'PLAY_CARD';
+
+export interface GameRules {
+  /** Target score to win the game (typically 10). */
+  targetScore: number;
+  /** Optional fixed number of hands (if playing fixed-hand format). */
+  fixedHands?: number;
+  /** If true, the dealer cannot pass in Round 2. */
+  stickTheDealer: boolean;
+  /** If true, ordering up your partner (the dealer) in Round 1 forces going alone. */
+  canadianLoner: boolean;
+  /**
+   * Present on the wire for forward compatibility.
+   * Note: Protocol v1.0 does not yet define a separate DEFEND_ALONE decision phase.
+   */
+  defendAlone: boolean;
+}
+
+export interface Scores {
+  NS: number;
+  EW: number;
+}
+
+export interface BidHistoryEntry {
+  seat: Seat;
+  round: 1 | 2;
+  action: 'PASS' | 'ORDER_UP' | 'CALL_TRUMP';
+  /** Present when action is 'CALL_TRUMP' (or occasionally 'ORDER_UP'). */
+  suit?: Suit;
+  /** Present when action is 'ORDER_UP' or 'CALL_TRUMP'. */
+  alone?: boolean;
+}
+
+export interface TrickPlay {
+  seat: Seat;
+  card: Card;
+}
+
+export interface CompletedTrick {
+  leader: Seat;
+  winner: Seat;
+  plays: TrickPlay[];
+}
+
+export interface CurrentTrick {
+  leader: Seat;
+  /** Effective suit of the first card led in this trick, or null if leading. */
+  leadSuit: Suit | null;
+  plays: TrickPlay[];
+}
+
+export interface PassAction {
+  type: 'PASS';
+}
+
+export interface OrderUpAction {
+  type: 'ORDER_UP';
+  alone: boolean;
+}
+
+export interface CallTrumpAction {
+  type: 'CALL_TRUMP';
+  suit: Suit;
+  alone: boolean;
+}
+
+export interface DiscardAction {
+  type: 'DISCARD';
+  card: Card;
+}
+
+export interface PlayCardAction {
+  type: 'PLAY_CARD';
+  card: Card;
+}
+
+/** Union of all legal action objects returned by decideFn / decideBatchFn. */
+export type BotAction =
+  | PassAction
+  | OrderUpAction
+  | CallTrumpAction
+  | DiscardAction
+  | PlayCardAction;
+
+/**
+ * Normalized decision request passed to `chooseAction` / `decideFn` / `decideBatchFn`
+ * regardless of whether the Arena sent Standard JSON, Compact JSON, or Binary EB/ER.
+ */
+export interface DecisionRequest {
+  protocolVersion: string;
+  requestId: string;
+  /** Present on Binary EB/ER batch requests. */
+  reqIndex?: number;
+  /** Opaque per-game identifier (safe key for in-game opponent/partner reads). */
+  gameId: string;
+  /** 1-based hand number within the game. */
+  handNumber: number;
+  decisionType: DecisionType;
+  rules: GameRules;
+  /** Seat currently making the decision ('N' | 'E' | 'S' | 'W'). */
+  seat: Seat;
+  /** Dealer seat for the current hand ('N' | 'E' | 'S' | 'W'). */
+  dealer: Seat;
+  scores: Scores;
+  /**
+   * Cards currently held by `seat`.
+   * Contains 5 cards during bidding, 6 cards during DISCARD (including the picked-up upcard),
+   * and 1..5 cards during PLAY_CARD.
+   */
+  hand: Card[];
+  /** Card turned up for Round 1 bidding. */
+  upcard: Card;
+  /** Card this seat discarded earlier in the hand (only visible to the dealer), or null. */
+  ownDiscard: Card | null;
+  /** Active trump suit once determined, or null during bidding. */
+  trump: Suit | null;
+  /** Seat that called trump, or null during bidding. */
+  maker: Seat | null;
+  goingAlone: boolean;
+  /** Seat sitting out during a loner hand, or null. */
+  sittingOutSeat: Seat | null;
+  bidHistory: BidHistoryEntry[];
+  completedTricks: CompletedTrick[];
+  currentTrick: CurrentTrick;
+  /**
+   * Optional list of legal actions. Omitted in Binary mode or when `omitLegalActions: true`
+   * is negotiated; call `computeLegalActions(request)` from `./lib/rules` to enumerate them.
+   */
+  legalActions?: BotAction[];
+  /** Per-decision time budget in milliseconds (e.g. 1000ms in Ranked Play). */
+  timeBudgetMs: number;
+}
+
+export interface BotIdentity {
+  name?: string;
+  version?: string;
+  author?: string;
+  language?: string;
+}
+
+export interface DecideContext {
+  /**
+   * Whole-request hard deadline in milliseconds parsed from the `X-Arena-Timeout-Ms` header
+   * (1,000 ms for `/v1/decide`; `min(8,000, 1,000 + batchSize * 25)` ms for `/v1/decide-batch`),
+   * or `undefined` if the header was not sent.
+   */
+  arenaTimeoutMs?: number;
+}
+
+export type DecideFn = (
+  request: DecisionRequest,
+  context?: DecideContext
+) => BotAction | Promise<BotAction>;
+export type DecideBatchFn = (
+  requests: DecisionRequest[],
+  context?: DecideContext
+) => BotAction[] | Promise<BotAction[]>;
+
+export interface BotServerOptions {
+  hmacSecret?: string;
+  allowUnauthenticated?: boolean;
+  enforceTournamentBudget?: boolean;
+  basePath?: string;
+  port?: number;
+  host?: string;
+  bot?: BotIdentity;
+  /** Single-decision handler (sync or async). Defaults to `lib/strategy.js#chooseAction`. */
+  decideFn?: DecideFn;
+  /**
+   * Optional batch-decision handler (sync or async) invoked by `POST /v1/decide-batch`.
+   * Must return an array of `BotAction` with the same length and order as `requests`.
+   * Ideal for batched GPU/ONNX/Python inference.
+   */
+  decideBatchFn?: DecideBatchFn;
+}
+
+export function createBotServer(options?: BotServerOptions): http.Server;
+export function startServer(options?: BotServerOptions): http.Server;
+export function verifyArenaSignature(
+  secret: string,
+  rawBody: Buffer | string,
+  timestampHeader: string | string[] | undefined,
+  signatureHeader: string | string[] | undefined,
+  maxSkewSec?: number
+): boolean;
+export function loadDotEnv(dir?: string): void;

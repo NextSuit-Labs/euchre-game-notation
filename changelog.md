@@ -4,6 +4,16 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.7] - 2026-11-26
+### Added & Improved
+- **International Euchre Bot Competition — Baseline Bot Server (`src/baseline-bot/`)**:
+  - Added a standalone, MIT-licensed, zero-dependency Node.js 18+ starter bot server implementing **Euchre Bot Arena Protocol v1.0** (`src/baseline-bot/server.js`, `lib/rules.js`, `lib/codec.js`, `lib/strategy.js`, `LICENSE`).
+  - Supports all three wire encodings (**Binary `EB`/`ER`**, **Compact JSON**, and **Standard JSON**) with gzip decompression/compression, binary frame bounds checking, constant-time HMAC-SHA256 verification (`ARENA_HMAC_SECRET`), `X-Arena-Timeout-Ms` deadline forwarding, and `/v1/tournament-start` budget enforcement.
+  - Supports both sync and `async` `decideFn(request, context)` and optional whole-batch `decideBatchFn(requests, context)` hooks in `createBotServer`, returning HTTP `500` on internal handler errors.
+  - Added zero-dependency TypeScript declarations (`src/baseline-bot/types.d.ts`) for `DecisionRequest`, `BotAction`, `DecideContext`, and `BotServerOptions`.
+  - Added a zero-dependency self-test suite (`src/baseline-bot/test/self-test.js`) covering health, `BASE_PATH` routing, HMAC auth, gzip, `/v1/tournament-start`, budget caps, all three batch encodings, truncated binary frames, async/batch handlers, and `500` error handling.
+  - Documented the International Euchre Bot Competition and baseline bot server in the root `README.md` and `src/baseline-bot/README.md`, and added `.env` / `.env.local` to `.gitignore`.
+
 ## [1.6.6] - 2026-11-20
 ### Added & Improved
 - **EMN Schema Version `1.3`**:

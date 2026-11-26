@@ -31,9 +31,9 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.6.6`
+- **Current npm package:** `1.6.7`
 - **Schema family:** `1.6` (EGN) / `1.3` (EMN)
-- **Highlights:** Added optional `matchFormat.parameters` key-value map across EMN JSON schema, Protobuf, TypeScript types, and binary converter for extensible match-level rulesets (e.g., `DUPLICATE` scoring units and methods); `DUPLICATE` match format support
+- **Highlights:** Added the MIT-licensed, zero-dependency **Baseline Bot Server** (`src/baseline-bot/`) for the International Euchre Bot Competition (Protocol v1.0, Binary `EB`/`ER`, Compact/Standard JSON, HMAC-SHA256, async/batch handlers, and TypeScript definitions); EMN v1.3 with `DUPLICATE` match format and `matchFormat.parameters`.
 
 See [changelog.md](changelog.md) for full release details.
 
@@ -642,6 +642,18 @@ The repository provides two fully client-side, zero-dependency browser applicati
    * Supports dealer discard & upcard pickup, bidding badges, trick center cards, and mid-hand annotations.
    * Direct bridge from the Workbench via the **"▶ Replay Game"** button.
    * Quick Launch: Double-click [`src/baseline-replayer/index.html`](src/baseline-replayer/index.html).
+
+### 6. International Euchre Bot Competition & Baseline Bot Server
+
+The **International Euchre Bot Competition** is an open, high-throughput Euchre AI arena pitting external bot engines against each other across thousands of duplicate rotating-partner games — with native binary `.egnb` / `.emnb` logging and instant Replayer inspection.
+
+To help bot developers get started quickly, this repository includes a standalone, MIT-licensed starter bot server in [`src/baseline-bot/`](src/baseline-bot/):
+* **Zero Runtime Dependencies**: Pure Node.js 18+ (`http`, `crypto`, `zlib`, `fs`, `path`) with no `npm install` or build step required.
+* **Full Protocol v1.0 Support**: Handles Standard JSON, Compact JSON, and Binary `EB`/`ER` batch encodings, gzip compression, HMAC-SHA256 authentication (`ARENA_HMAC_SECRET`), `X-Arena-Timeout-Ms` deadline forwarding, and `/v1/tournament-start`.
+* **Pluggable AI Brain**: Replace `chooseAction(request)` in [`src/baseline-bot/lib/strategy.js`](src/baseline-bot/lib/strategy.js) or pass an async `decideFn` / `decideBatchFn` to `createBotServer`, backed by full TypeScript definitions in [`src/baseline-bot/types.d.ts`](src/baseline-bot/types.d.ts).
+* **Built-In Self-Test**: Run `node src/baseline-bot/test/self-test.js` to verify all endpoints, encodings, auth, and rules locally.
+
+See [`src/baseline-bot/README.md`](src/baseline-bot/README.md) for the full schema reference, deployment guide, and protocol notes.
 
 ### 🔒 Security & Safe Rendering Guidelines
 

@@ -19,3 +19,7 @@ Thumbs.db
 temp_debug/
 temp_debug_vwec/
 UNTRACKED*
+
+# Environment files (may contain secrets such as ARENA_HMAC_SECRET)
+.env
+.env.local
