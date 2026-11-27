@@ -1,0 +1,925 @@
+#!/usr/bin/env node
+/*
+ * MIT License
+ *
+ * NextSuit Bot Arena — Zero-Dependency Client Tunnel Bridge (Protocol v1.0)
+ *
+ * Connects any local Euchre bot (Windows desktop app, Python/PyTorch GPU server,
+ * Rust/C++/Go binary, or Node.js baseline-bot listening on http://127.0.0.1:PORT)
+ * outbound over HTTPS/WSS to the Bot Arena server (`wss://arena.nextsuit.org/ws/bot`).
+ *
+ * Zero npm dependencies. Works on Node.js 18, 20, 22, 24+ across Windows, macOS, and Linux.
+ *
+ * Usage:
+ *   ARENA_BOT_ID=bot_xxx \
+ *   ARENA_HMAC_SECRET=ba_sec_xxx \
+ *   ARENA_WS_URL=wss://arena.nextsuit.org/ws/bot \
+ *   node nextsuit-bridge.cjs --target http://127.0.0.1:3001
+ */
+
+'use strict';
+
+const crypto = require('crypto');
+const { EventEmitter } = require('events');
+const fs = require('fs');
+const http = require('http');
+const https = require('https');
+const path = require('path');
+const zlib = require('zlib');
+
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const MAX_FRAME_BYTES = 4 * 1024 * 1024; // 4 MB safety limit
+const MAX_LOCAL_RESPONSE_BYTES = 4 * 1024 * 1024; // 4 MB cap on local HTTP bot responses + gzip bomb guard
+const DEFAULT_MAX_IN_FLIGHT = 32; // Cap concurrent local HTTP forwards to prevent client DoS
+const MIN_TIMEOUT_MS = 100;
+const MAX_TIMEOUT_MS = 30_000;
+const HANDSHAKE_TIMEOUT_MS = 15_000;
+const ALLOWED_JSON_ENCODINGS = new Set(['json', 'compact-json']);
+const NON_RETRYABLE_CLOSE_CODES = new Set([1008, 4001, 4002, 4003]);
+
+function clampTimeoutMs(raw, fallback = 5000) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(Math.max(Math.floor(n), MIN_TIMEOUT_MS), MAX_TIMEOUT_MS);
+}
+
+/**
+ * Lightweight zero-dependency `.env` loader (never overwrites existing process.env vars).
+ */
+function loadDotEnv(dir = process.cwd()) {
+  const envPath = path.join(dir, '.env');
+  if (!fs.existsSync(envPath)) return;
+  try {
+    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eqIdx = line.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = line.slice(0, eqIdx).trim();
+      let val = line.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // Ignore unreadable .env
+  }
+}
+
+function signArenaPayload(secret, body, timestampSec = Math.floor(Date.now() / 1000)) {
+  const ts = String(timestampSec);
+  const hmac = crypto.createHmac('sha256', secret);
+  hmac.update(`${ts}.`);
+  hmac.update(Buffer.isBuffer(body) ? body : Buffer.from(body || '', 'utf8'));
+  return {
+    timestamp: ts,
+    signature: `sha256=${hmac.digest('hex')}`,
+  };
+}
+
+// ============================================================================
+// Zero-Dependency RFC 6455 WebSocket Client (Node 18+ built-in http/https)
+// ============================================================================
+
+function encodeClientFrame(opcode, payloadBuf) {
+  const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(payloadBuf || '', 'utf8');
+  const len = payload.byteLength;
+  const maskKey = crypto.randomBytes(4);
+
+  let headerLen = 2 + 4;
+  if (len >= 126 && len <= 65535) headerLen += 2;
+  else if (len > 65535) headerLen += 8;
+
+  const frame = Buffer.allocUnsafe(headerLen + len);
+  frame[0] = 0x80 | (opcode & 0x0f); // FIN=1
+
+  let offset = 1;
+  if (len < 126) {
+    frame[offset++] = 0x80 | len; // MASK=1
+  } else if (len <= 65535) {
+    frame[offset++] = 0x80 | 126;
+    frame.writeUInt16BE(len, offset);
+    offset += 2;
+  } else {
+    frame[offset++] = 0x80 | 127;
+    frame.writeBigUInt64BE(BigInt(len), offset);
+    offset += 8;
+  }
+
+  maskKey.copy(frame, offset);
+  offset += 4;
+
+  for (let i = 0; i < len; i++) {
+    frame[offset + i] = payload[i] ^ maskKey[i & 3];
+  }
+  return frame;
+}
+
+class MinimalWebSocketClient extends EventEmitter {
+  constructor(urlStr, headers = {}) {
+    super();
+    this.urlStr = urlStr;
+    this.headers = headers;
+    this.socket = null;
+    this.closed = false;
+    this.buffer = Buffer.alloc(0);
+    this.fragOpcode = null;
+    this.fragChunks = [];
+    this.fragTotalLen = 0;
+
+    this._connect();
+  }
+
+  _connect() {
+    const parsed = new URL(this.urlStr);
+    const isSecure = parsed.protocol === 'wss:' || parsed.protocol === 'https:';
+    const transport = isSecure ? https : http;
+    const wsKey = crypto.randomBytes(16).toString('base64');
+    const expectedAccept = crypto
+      .createHash('sha1')
+      .update(wsKey + WS_GUID)
+      .digest('base64');
+
+    const req = transport.request({
+      protocol: isSecure ? 'https:' : 'http:',
+      hostname: parsed.hostname,
+      port: parsed.port || (isSecure ? 443 : 80),
+      path: `${parsed.pathname}${parsed.search}`,
+      method: 'GET',
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': wsKey,
+        ...this.headers,
+      },
+    });
+
+    this._req = req;
+
+    req.setTimeout(HANDSHAKE_TIMEOUT_MS, () => {
+      req.destroy(new Error(`WebSocket upgrade handshake timed out after ${HANDSHAKE_TIMEOUT_MS}ms`));
+    });
+
+    req.on('response', (res) => {
+      req.setTimeout(0);
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const bodyText = Buffer.concat(chunks).toString('utf8');
+        let detail = bodyText.trim();
+        try {
+          const parsedBody = JSON.parse(bodyText);
+          if (parsedBody && parsedBody.error) detail = String(parsedBody.error);
+        } catch {
+          // keep raw body text
+        }
+        const err = new Error(
+          `WebSocket upgrade rejected (HTTP ${res.statusCode})${detail ? `: ${detail}` : ''}`
+        );
+        err.statusCode = res.statusCode;
+        this.closed = true;
+        this.emit('error', err);
+      });
+    });
+
+    req.on('upgrade', (res, socket, head) => {
+      req.setTimeout(0);
+      socket.setTimeout(0);
+      const accept = String(res.headers['sec-websocket-accept'] || '');
+      if (accept !== expectedAccept) {
+        socket.destroy();
+        this.closed = true;
+        this.emit('error', new Error('Invalid Sec-WebSocket-Accept header from server.'));
+        return;
+      }
+
+      this.socket = socket;
+      socket.setNoDelay(true);
+
+      socket.on('data', (chunk) => this._onData(chunk));
+      socket.on('close', () => {
+        if (!this.closed) {
+          this.closed = true;
+          this.emit('close', 1006, 'Connection dropped');
+        }
+      });
+      socket.on('error', (err) => {
+        if (!this.closed) {
+          this.emit('error', err);
+        }
+      });
+
+      this.emit('open');
+
+      if (head && head.byteLength > 0) {
+        this._onData(head);
+      }
+    });
+
+    req.on('error', (err) => {
+      if (!this.closed) {
+        this.closed = true;
+        this.emit('error', err);
+      }
+    });
+
+    req.end();
+  }
+
+  _onData(chunk) {
+    if (this.closed) return;
+    this.buffer = this.buffer.byteLength === 0 ? Buffer.from(chunk) : Buffer.concat([this.buffer, chunk]);
+
+    while (this.buffer.byteLength >= 2) {
+      const b0 = this.buffer[0];
+      const b1 = this.buffer[1];
+      const fin = (b0 & 0x80) !== 0;
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let payloadLen = b1 & 0x7f;
+      let offset = 2;
+
+      if (payloadLen === 126) {
+        if (this.buffer.byteLength < 4) return;
+        payloadLen = this.buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (payloadLen === 127) {
+        if (this.buffer.byteLength < 10) return;
+        const bigLen = this.buffer.readBigUInt64BE(2);
+        if (bigLen > BigInt(MAX_FRAME_BYTES)) {
+          this.close(1009, 'Frame too large');
+          return;
+        }
+        payloadLen = Number(bigLen);
+        offset = 10;
+      }
+
+      if (payloadLen > MAX_FRAME_BYTES) {
+        this.close(1009, 'Frame too large');
+        return;
+      }
+
+      const maskLen = masked ? 4 : 0;
+      const totalFrameLen = offset + maskLen + payloadLen;
+      if (this.buffer.byteLength < totalFrameLen) return;
+
+      let payload;
+      if (masked) {
+        const maskKey = this.buffer.subarray(offset, offset + 4);
+        offset += 4;
+        payload = Buffer.allocUnsafe(payloadLen);
+        for (let i = 0; i < payloadLen; i++) {
+          payload[i] = this.buffer[offset + i] ^ maskKey[i & 3];
+        }
+      } else {
+        payload = Buffer.from(this.buffer.subarray(offset, offset + payloadLen));
+      }
+
+      this.buffer = this.buffer.subarray(totalFrameLen);
+
+      // Control frames (may arrive interleaved between fragmented data frames)
+      if (opcode === 0x9) {
+        // Ping -> reply immediately with Pong carrying identical payload
+        this._writeRaw(encodeClientFrame(0xa, payload));
+        continue;
+      }
+      if (opcode === 0xa) {
+        // Pong
+        continue;
+      }
+      if (opcode === 0x8) {
+        // Close frame
+        let code = 1005;
+        let reason = '';
+        if (payload.byteLength >= 2) {
+          code = payload.readUInt16BE(0);
+          reason = payload.subarray(2).toString('utf8');
+        }
+        if (!this.closed) {
+          this.closed = true;
+          try {
+            const closePayload = Buffer.alloc(2);
+            closePayload.writeUInt16BE(code >= 1000 && code < 5000 ? code : 1000, 0);
+            this._writeRaw(encodeClientFrame(0x8, closePayload));
+            this.socket.end();
+          } catch {}
+          this.emit('close', code, reason);
+        }
+        return;
+      }
+
+      // Data frames (Text 0x1, Binary 0x2, Continuation 0x0)
+      if (opcode === 0x1 || opcode === 0x2) {
+        if (fin) {
+          this.emit('message', payload, opcode === 0x2);
+        } else {
+          this.fragOpcode = opcode;
+          this.fragChunks = [payload];
+          this.fragTotalLen = payload.byteLength;
+        }
+      } else if (opcode === 0x0 && this.fragOpcode !== null) {
+        this.fragTotalLen += payload.byteLength;
+        if (this.fragTotalLen > MAX_FRAME_BYTES) {
+          this.close(1009, 'Message too large');
+          return;
+        }
+        this.fragChunks.push(payload);
+        if (fin) {
+          const full = Buffer.concat(this.fragChunks, this.fragTotalLen);
+          const isBin = this.fragOpcode === 0x2;
+          this.fragOpcode = null;
+          this.fragChunks = [];
+          this.fragTotalLen = 0;
+          this.emit('message', full, isBin);
+        }
+      }
+    }
+  }
+
+  _writeRaw(buf) {
+    if (this.socket && !this.socket.destroyed) {
+      this.socket.write(buf);
+    }
+  }
+
+  sendText(text) {
+    if (this.closed || !this.socket || this.socket.destroyed) return;
+    this._writeRaw(encodeClientFrame(0x1, Buffer.from(text, 'utf8')));
+  }
+
+  sendBinary(buf) {
+    if (this.closed || !this.socket || this.socket.destroyed) return;
+    this._writeRaw(encodeClientFrame(0x2, buf));
+  }
+
+  close(code = 1000, reason = '') {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.socket && !this.socket.destroyed) {
+      try {
+        const reasonBuf = Buffer.from(String(reason || ''), 'utf8');
+        const payload = Buffer.allocUnsafe(2 + reasonBuf.byteLength);
+        payload.writeUInt16BE(code, 0);
+        reasonBuf.copy(payload, 2);
+        this.socket.write(encodeClientFrame(0x8, payload));
+        this.socket.end();
+      } catch {
+        try {
+          this.socket.destroy();
+        } catch {}
+      }
+    } else if (this._req) {
+      try {
+        this._req.destroy();
+      } catch {}
+    }
+    this.emit('close', code, reason);
+  }
+}
+
+// ============================================================================
+// Local HTTP Forwarder (bridges WSS tunnel frames to any http://127.0.0.1:PORT bot)
+// ============================================================================
+
+function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
+  const normalizedBase = String(targetBaseUrl || '').trim().replace(/\/+$/, '');
+  const parsedBase = new URL(normalizedBase);
+  const isHttps = parsedBase.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const agent = isHttps
+    ? new https.Agent({ keepAlive: true, maxSockets: 32 })
+    : new http.Agent({ keepAlive: true, maxSockets: 32 });
+
+  function requestLocal({ method, routePath, headers, body, timeoutMs }) {
+    const basePath = parsedBase.pathname.replace(/\/+$/, '');
+    const fullPath = `${basePath}${routePath}`;
+    const finalHeaders = { ...headers };
+
+    if (body && body.byteLength > 0) {
+      finalHeaders['Content-Length'] = String(body.byteLength);
+    }
+
+    if (hmacSecret) {
+      const sig = signArenaPayload(hmacSecret, body || '');
+      finalHeaders['X-Arena-Timestamp'] = sig.timestamp;
+      finalHeaders['X-Arena-Signature'] = sig.signature;
+    }
+
+    return new Promise((resolve, reject) => {
+      const req = transport.request(
+        {
+          protocol: parsedBase.protocol,
+          hostname: parsedBase.hostname,
+          port: parsedBase.port || (isHttps ? 443 : 80),
+          path: fullPath,
+          method,
+          headers: finalHeaders,
+          agent,
+        },
+        (res) => {
+          const chunks = [];
+          let totalBytes = 0;
+          let exceeded = false;
+          res.on('data', (c) => {
+            if (exceeded) return;
+            totalBytes += c.byteLength;
+            if (totalBytes > MAX_LOCAL_RESPONSE_BYTES) {
+              exceeded = true;
+              req.destroy();
+              reject(new Error(`Local bot response exceeded ${MAX_LOCAL_RESPONSE_BYTES} byte safety limit.`));
+              return;
+            }
+            chunks.push(c);
+          });
+          res.on('end', () => {
+            if (exceeded) return;
+            let buf = Buffer.concat(chunks);
+            const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+            try {
+              if (enc === 'gzip') buf = zlib.gunzipSync(buf, { maxOutputLength: MAX_LOCAL_RESPONSE_BYTES });
+              else if (enc === 'deflate') buf = zlib.inflateSync(buf, { maxOutputLength: MAX_LOCAL_RESPONSE_BYTES });
+            } catch (e) {
+              return reject(new Error(`Failed to decompress local bot response: ${e.message}`));
+            }
+            resolve({
+              statusCode: res.statusCode || 500,
+              headers: res.headers,
+              body: buf,
+            });
+          });
+        }
+      );
+
+      if (timeoutMs > 0) {
+        req.setTimeout(timeoutMs, () => {
+          req.destroy(new Error(`Local bot ${method} ${routePath} timed out after ${timeoutMs}ms`));
+        });
+      }
+
+      req.on('error', reject);
+      if (body && body.byteLength > 0) {
+        req.write(body);
+      }
+      req.end();
+    });
+  }
+
+  return {
+    async handleJson(msg) {
+      const { op, encoding, payload } = msg;
+      const timeoutMs = clampTimeoutMs(msg.timeoutMs, 5000);
+      if (op === 'health') {
+        const res = await requestLocal({
+          method: 'GET',
+          routePath: '/v1/health',
+          headers: { Accept: 'application/json' },
+          timeoutMs,
+        });
+        return {
+          statusCode: res.statusCode,
+          payload: safeParseJson(res.body),
+        };
+      }
+
+      if (op === 'tournament_start') {
+        const body = Buffer.from(JSON.stringify(payload || {}), 'utf8');
+        const res = await requestLocal({
+          method: 'POST',
+          routePath: '/v1/tournament-start',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body,
+          timeoutMs,
+        });
+        return {
+          statusCode: res.statusCode,
+          payload: safeParseJson(res.body),
+        };
+      }
+
+      if (op === 'decide') {
+        const body = Buffer.from(JSON.stringify(payload || {}), 'utf8');
+        const res = await requestLocal({
+          method: 'POST',
+          routePath: '/v1/decide',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-Arena-Timeout-Ms': String(timeoutMs),
+          },
+          body,
+          timeoutMs,
+        });
+        return {
+          statusCode: res.statusCode,
+          payload: safeParseJson(res.body),
+        };
+      }
+
+      if (op === 'decide_batch') {
+        const body = Buffer.from(JSON.stringify(payload || {}), 'utf8');
+        const headers = {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Arena-Timeout-Ms': String(timeoutMs),
+        };
+        if (typeof encoding === 'string' && ALLOWED_JSON_ENCODINGS.has(encoding)) {
+          headers['X-Arena-Encoding'] = encoding;
+        }
+        const res = await requestLocal({
+          method: 'POST',
+          routePath: '/v1/decide-batch',
+          headers,
+          body,
+          timeoutMs,
+        });
+        return {
+          statusCode: res.statusCode,
+          payload: safeParseJson(res.body),
+        };
+      }
+
+      return { statusCode: 400, payload: { error: `Unsupported op: ${String(op)}` } };
+    },
+
+    async handleBinaryBatch(ebBytes, rawTimeoutMs) {
+      const timeoutMs = clampTimeoutMs(rawTimeoutMs, 8000);
+      const res = await requestLocal({
+        method: 'POST',
+        routePath: '/v1/decide-batch',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          Accept: 'application/octet-stream',
+          'X-Arena-Encoding': 'binary',
+          'X-Arena-Timeout-Ms': String(timeoutMs),
+        },
+        body: ebBytes,
+        timeoutMs,
+      });
+      return {
+        statusCode: res.statusCode,
+        body: res.body,
+      };
+    },
+
+    destroy() {
+      agent.destroy();
+    },
+  };
+}
+
+function safeParseJson(buf) {
+  if (!buf || buf.byteLength === 0) return {};
+  const text = buf.toString('utf8');
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { error: text.slice(0, 300) };
+  }
+}
+
+// ============================================================================
+// Bridge Controller (auto-reconnect + clean shutdown + programmatic API)
+// ============================================================================
+
+/**
+ * Starts a persistent Client Tunnel bridge connecting a local HTTP bot to Bot Arena `/ws/bot`.
+ *
+ * @param {object} options
+ * @param {string} options.wsUrl - Arena WSS URL (e.g. "wss://arena.nextsuit.org/ws/bot")
+ * @param {string} options.botId - Registered bot ID (e.g. "bot_abc123")
+ * @param {string} options.hmacSecret - Bot's ARENA_HMAC_SECRET
+ * @param {string} options.targetUrl - Local HTTP bot base URL (e.g. "http://127.0.0.1:3001")
+ * @param {boolean} [options.quiet] - Suppress console logs
+ * @param {function} [options.onConnected] - Callback invoked whenever WS tunnel opens
+ * @param {function} [options.onDisconnected] - Callback invoked whenever WS tunnel closes
+ */
+function startBridge(options) {
+  const wsUrl = String(options.wsUrl || '').trim();
+  const botId = String(options.botId || '').trim();
+  const hmacSecret = String(options.hmacSecret || '').trim();
+  const targetUrl = String(options.targetUrl || '').trim();
+  const quiet = Boolean(options.quiet);
+
+  if (!wsUrl) throw new Error('Missing ARENA_WS_URL (--ws)');
+  if (!botId) throw new Error('Missing ARENA_BOT_ID (--bot-id)');
+  if (!hmacSecret) throw new Error('Missing ARENA_HMAC_SECRET (--secret)');
+  if (!targetUrl) throw new Error('Missing BOT_TARGET_URL (--target)');
+
+  const log = (...args) => {
+    if (!quiet) console.log('[NextSuit Bridge]', ...args);
+  };
+  const warn = (...args) => {
+    if (!quiet) console.warn('[NextSuit Bridge]', ...args);
+  };
+
+  const allowInsecureWs =
+    options.allowInsecureWs !== undefined
+      ? Boolean(options.allowInsecureWs)
+      : String(process.env.ALLOW_INSECURE_WS || '').toLowerCase() === 'true';
+  const maxInFlight = Math.max(1, Number(options.maxInFlight) || DEFAULT_MAX_IN_FLIGHT);
+
+  let parsedWs;
+  try {
+    parsedWs = new URL(wsUrl);
+  } catch {
+    throw new Error(`Invalid ARENA_WS_URL: "${wsUrl}"`);
+  }
+  const isSecureProtocol = parsedWs.protocol === 'wss:' || parsedWs.protocol === 'https:';
+  const isInsecureProtocol = parsedWs.protocol === 'ws:' || parsedWs.protocol === 'http:';
+  if (!isSecureProtocol && !isInsecureProtocol) {
+    throw new Error(`Unsupported ARENA_WS_URL protocol "${parsedWs.protocol}". Use wss://.`);
+  }
+  const isLocalHost =
+    parsedWs.hostname === 'localhost' ||
+    parsedWs.hostname === '127.0.0.1' ||
+    parsedWs.hostname === '::1' ||
+    parsedWs.hostname === '[::1]';
+  if (isInsecureProtocol && !isLocalHost) {
+    if (!allowInsecureWs) {
+      throw new Error(
+        `Refusing unencrypted ${parsedWs.protocol}// connection to remote host "${parsedWs.hostname}". Use wss:// (or set ALLOW_INSECURE_WS=true to override).`
+      );
+    }
+    warn(
+      `WARNING: Connecting over unencrypted ${parsedWs.protocol}// to remote host "${parsedWs.hostname}" (ALLOW_INSECURE_WS=true).`
+    );
+  }
+
+  const forwarder = createLocalHttpForwarder(targetUrl, hmacSecret);
+  let ws = null;
+  let stopped = false;
+  let reconnectTimer = null;
+  let backoffMs = 1000;
+  let requestsHandled = 0;
+  let inFlight = 0;
+
+  let initialOpenResolve = null;
+  let initialOpenReject = null;
+  const ready = new Promise((resolve, reject) => {
+    initialOpenResolve = resolve;
+    initialOpenReject = reject;
+  });
+
+  function scheduleReconnect(reason) {
+    if (stopped) return;
+    const delay = backoffMs;
+    backoffMs = Math.min(15_000, backoffMs * 2);
+    warn(`${reason} — reconnecting in ${(delay / 1000).toFixed(1)}s...`);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connectOnce();
+    }, delay);
+  }
+
+  function connectOnce() {
+    if (stopped) return;
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const sig = signArenaPayload(hmacSecret, `WS_CONNECT:${botId}:${nonce}`);
+    const client = new MinimalWebSocketClient(wsUrl, {
+      'X-Arena-Bot-Id': botId,
+      'X-Arena-Timestamp': sig.timestamp,
+      'X-Arena-Nonce': nonce,
+      'X-Arena-Signature': sig.signature,
+    });
+    ws = client;
+
+    client.on('open', () => {
+      backoffMs = 1000;
+      log(`Connected to ${wsUrl} as ${botId} -> forwarding to ${targetUrl}`);
+      if (initialOpenResolve) {
+        const r = initialOpenResolve;
+        initialOpenResolve = null;
+        initialOpenReject = null;
+        r();
+      }
+      if (typeof options.onConnected === 'function') {
+        options.onConnected();
+      }
+    });
+
+    client.on('message', async (data, isBinary) => {
+      if (isBinary) {
+        if (data.byteLength < 6) return;
+        const corrId = data.readUInt32BE(0);
+        const timeoutMs = data.readUInt16BE(4);
+        const ebBytes = data.subarray(6);
+        if (inFlight >= maxInFlight) {
+          const errBuf = Buffer.from('Bridge concurrency limit exceeded', 'utf8');
+          const reply = Buffer.allocUnsafe(6 + errBuf.byteLength);
+          reply.writeUInt32BE(corrId, 0);
+          reply.writeUInt16BE(503, 4);
+          errBuf.copy(reply, 6);
+          client.sendBinary(reply);
+          return;
+        }
+        inFlight++;
+        try {
+          const res = await forwarder.handleBinaryBatch(ebBytes, timeoutMs);
+          requestsHandled++;
+          const reply = Buffer.allocUnsafe(6 + res.body.byteLength);
+          reply.writeUInt32BE(corrId, 0);
+          reply.writeUInt16BE(res.statusCode, 4);
+          res.body.copy(reply, 6);
+          client.sendBinary(reply);
+        } catch (err) {
+          const errBuf = Buffer.from(err && err.message ? err.message : 'Local bot error', 'utf8');
+          const reply = Buffer.allocUnsafe(6 + errBuf.byteLength);
+          reply.writeUInt32BE(corrId, 0);
+          reply.writeUInt16BE(502, 4);
+          errBuf.copy(reply, 6);
+          client.sendBinary(reply);
+        } finally {
+          inFlight--;
+        }
+        return;
+      }
+
+      let msg;
+      try {
+        msg = JSON.parse(data.toString('utf8'));
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg.corrId !== 'number') return;
+
+      if (inFlight >= maxInFlight) {
+        client.sendText(
+          JSON.stringify({
+            corrId: msg.corrId,
+            ok: false,
+            statusCode: 503,
+            error: 'Bridge concurrency limit exceeded',
+          })
+        );
+        return;
+      }
+
+      inFlight++;
+      try {
+        const res = await forwarder.handleJson(msg);
+        requestsHandled++;
+        client.sendText(
+          JSON.stringify({
+            corrId: msg.corrId,
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            statusCode: res.statusCode,
+            payload: res.payload,
+          })
+        );
+      } catch (err) {
+        client.sendText(
+          JSON.stringify({
+            corrId: msg.corrId,
+            ok: false,
+            statusCode: 502,
+            error: err && err.message ? err.message : 'Local bot unreachable',
+          })
+        );
+      } finally {
+        inFlight--;
+      }
+    });
+
+    client.on('error', (err) => {
+      const code = err && err.statusCode;
+      if (code === 401 || code === 403) {
+        warn(`Authentication/policy failure (${err.message}). Stopping bridge.`);
+        stopped = true;
+        if (initialOpenReject) {
+          const rej = initialOpenReject;
+          initialOpenResolve = null;
+          initialOpenReject = null;
+          rej(err);
+        }
+        return;
+      }
+      if (!stopped && client.closed) {
+        scheduleReconnect(err.message || 'WebSocket error');
+      }
+    });
+
+    client.on('close', (code, reason) => {
+      if (typeof options.onDisconnected === 'function') {
+        options.onDisconnected(code, reason);
+      }
+      if (stopped) return;
+      if (NON_RETRYABLE_CLOSE_CODES.has(code)) {
+        warn(`Disconnected permanently (code ${code}: ${reason || 'policy'}). Stopping bridge.`);
+        stopped = true;
+        return;
+      }
+      scheduleReconnect(`Disconnected (code ${code}${reason ? `: ${reason}` : ''})`);
+    });
+  }
+
+  connectOnce();
+
+  return {
+    ready,
+    getStats() {
+      return { requestsHandled, connected: Boolean(ws && !ws.closed) };
+    },
+    stop() {
+      stopped = true;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws) {
+        ws.close(1000, 'Bridge stopped');
+      }
+      forwarder.destroy();
+    },
+  };
+}
+
+// ============================================================================
+// CLI Entrypoint
+// ============================================================================
+
+function parseArgs(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') out.help = true;
+    else if (arg === '--quiet' || arg === '-q') out.quiet = true;
+    else if (arg === '--ws' && argv[i + 1]) out.wsUrl = argv[++i];
+    else if (arg === '--bot-id' && argv[i + 1]) out.botId = argv[++i];
+    else if (arg === '--secret' && argv[i + 1]) out.hmacSecret = argv[++i];
+    else if (arg === '--target' && argv[i + 1]) out.targetUrl = argv[++i];
+  }
+  return out;
+}
+
+function printUsage() {
+  console.log(`NextSuit Bot Arena — Local Client Tunnel Bridge (Zero Dependencies)
+
+Usage:
+  node nextsuit-bridge.cjs --ws <wss://...> --bot-id <bot_id> --secret <hmac_secret> --target <http://127.0.0.1:3001>
+
+Environment variables (or .env in current directory):
+  ARENA_WS_URL       WebSocket tunnel endpoint (default: wss://arena.nextsuit.org/ws/bot)
+  ARENA_BOT_ID       Registered Client Tunnel bot ID
+  ARENA_HMAC_SECRET  Bot HMAC secret issued at registration
+  BOT_TARGET_URL     Local bot HTTP URL (default: http://127.0.0.1:3001)
+`);
+}
+
+if (require.main === module) {
+  loadDotEnv();
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    printUsage();
+    process.exit(0);
+  }
+
+  const wsUrl = args.wsUrl || process.env.ARENA_WS_URL || 'wss://arena.nextsuit.org/ws/bot';
+  const botId = args.botId || process.env.ARENA_BOT_ID || '';
+  const hmacSecret = args.hmacSecret || process.env.ARENA_HMAC_SECRET || '';
+  const targetUrl = args.targetUrl || process.env.BOT_TARGET_URL || 'http://127.0.0.1:3001';
+
+  if (args.hmacSecret && !args.quiet) {
+    console.warn(
+      '[NextSuit Bridge] WARNING: Passing --secret via CLI flags exposes it in process listings & shell history. Prefer storing ARENA_HMAC_SECRET in a local .env file instead.'
+    );
+  }
+
+  if (!botId || !hmacSecret) {
+    console.error('[NextSuit Bridge] ERROR: ARENA_BOT_ID and ARENA_HMAC_SECRET are required.\n');
+    printUsage();
+    process.exit(1);
+  }
+
+  const bridge = startBridge({
+    wsUrl,
+    botId,
+    hmacSecret,
+    targetUrl,
+    quiet: Boolean(args.quiet),
+  });
+
+  bridge.ready.catch((err) => {
+    console.error('[NextSuit Bridge] Failed to connect:', err.message);
+    process.exit(1);
+  });
+
+  const shutdown = () => {
+    bridge.stop();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+module.exports = {
+  MinimalWebSocketClient,
+  createLocalHttpForwarder,
+  startBridge,
+  signArenaPayload,
+  loadDotEnv,
+};

@@ -4,6 +4,15 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.8] - 2026-11-27
+### Added & Improved
+- **Baseline Bot Client Tunnel Support (`src/baseline-bot/nextsuit-bridge.cjs`, `server.js`)**:
+  - Added NextSuit's zero-dependency outbound WSS Client Tunnel bridge (`src/baseline-bot/nextsuit-bridge.cjs`) so local and GPU bots can connect to `wss://arena.nextsuit.org/ws/bot` without a public URL, port forwarding, TLS certificate, or `npm install`.
+  - Added single-command tunnel mode to `src/baseline-bot/server.js` (`--tunnel`, `options.tunnel`, or `ARENA_TUNNEL=true`), binding the local HTTP server strictly to `127.0.0.1` and attaching `server.bridge` / `server.bridgeReady` with clean `SIGINT`/`SIGTERM` shutdown.
+  - Added `start:tunnel` and `bridge` scripts to `src/baseline-bot/package.json`, Client Tunnel variables to `src/baseline-bot/.env.example`, and `BridgeHandle` / `BotServerInstance` / tunnel options to `src/baseline-bot/types.d.ts`.
+  - Added an end-to-end zero-dependency RFC 6455 mock WebSocket Arena test suite to `src/baseline-bot/test/self-test.js` covering WS upgrade HMAC-SHA256 verification (`401` rejection), JSON `health` and `decide` frames (including `X-Arena-Timeout-Ms` forwarding), and Binary `EB` → `ER` batch frames.
+  - Updated `README.md` and `src/baseline-bot/README.md` with Client Tunnel mode setup and security guidance.
+
 ## [1.6.7] - 2026-11-26
 ### Added & Improved
 - **International Euchre Bot Competition — Baseline Bot Server (`src/baseline-bot/`)**:

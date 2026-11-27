@@ -12,9 +12,167 @@ const crypto = require('crypto');
 const http = require('http');
 const zlib = require('zlib');
 
-const { createBotServer } = require('../server');
+const { createBotServer, startServer } = require('../server');
+const { startBridge } = require('../nextsuit-bridge.cjs');
 const { DECK_24, SUITS, cardToId, seatToIndex, suitToIndex } = require('../lib/rules');
-const { defaultReadTracker } = require('../lib/strategy');
+const { defaultReadTracker, chooseAction } = require('../lib/strategy');
+
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+
+function encodeServerWsFrame(opcode, payloadBuf) {
+  const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(payloadBuf || '', 'utf8');
+  const len = payload.byteLength;
+  let headerLen = 2;
+  if (len >= 126 && len <= 65535) headerLen += 2;
+  else if (len > 65535) headerLen += 8;
+
+  const frame = Buffer.allocUnsafe(headerLen + len);
+  frame[0] = 0x80 | (opcode & 0x0f);
+  let offset = 1;
+  if (len < 126) {
+    frame[offset++] = len;
+  } else if (len <= 65535) {
+    frame[offset++] = 126;
+    frame.writeUInt16BE(len, offset);
+    offset += 2;
+  } else {
+    frame[offset++] = 127;
+    frame.writeBigUInt64BE(BigInt(len), offset);
+    offset += 8;
+  }
+  payload.copy(frame, offset);
+  return frame;
+}
+
+function createMockArenaWsServer(expectedSecret, expectedBotId) {
+  const sockets = new Set();
+  const messageWaiters = [];
+  let activeSocket = null;
+
+  const wsServer = http.createServer((_req, res) => {
+    res.writeHead(404);
+    res.end();
+  });
+
+  wsServer.on('upgrade', (req, socket) => {
+    const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    if (pathname !== '/ws/bot') {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const botId = String(req.headers['x-arena-bot-id'] || '');
+    const ts = String(req.headers['x-arena-timestamp'] || '');
+    const nonce = String(req.headers['x-arena-nonce'] || '');
+    const sig = String(req.headers['x-arena-signature'] || '');
+
+    const tsNum = Number(ts);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expectedHmac = crypto
+      .createHmac('sha256', expectedSecret)
+      .update(`${ts}.WS_CONNECT:${botId}:${nonce}`)
+      .digest('hex');
+    const expectedSig = `sha256=${expectedHmac}`;
+
+    const a = Buffer.from(expectedSig, 'utf8');
+    const b = Buffer.from(sig, 'utf8');
+    const valid =
+      botId === expectedBotId &&
+      /^[0-9a-f]{32}$/i.test(nonce) &&
+      Number.isFinite(tsNum) &&
+      Math.abs(nowSec - tsNum) <= 60 &&
+      a.length === b.length &&
+      crypto.timingSafeEqual(a, b);
+
+    if (!valid) {
+      socket.write(
+        'HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"Invalid WS signature"}'
+      );
+      socket.destroy();
+      return;
+    }
+
+    const wsKey = String(req.headers['sec-websocket-key'] || '');
+    const accept = crypto.createHash('sha1').update(wsKey + WS_GUID).digest('base64');
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+    );
+
+    sockets.add(socket);
+    activeSocket = socket;
+    let buf = Buffer.alloc(0);
+
+    socket.on('data', (chunk) => {
+      buf = buf.byteLength === 0 ? Buffer.from(chunk) : Buffer.concat([buf, chunk]);
+      while (buf.byteLength >= 2) {
+        const opcode = buf[0] & 0x0f;
+        const masked = (buf[1] & 0x80) !== 0;
+        let len = buf[1] & 0x7f;
+        let offset = 2;
+        if (len === 126) {
+          if (buf.byteLength < 4) return;
+          len = buf.readUInt16BE(2);
+          offset = 4;
+        } else if (len === 127) {
+          if (buf.byteLength < 10) return;
+          len = Number(buf.readBigUInt64BE(2));
+          offset = 10;
+        }
+        const total = offset + (masked ? 4 : 0) + len;
+        if (buf.byteLength < total) return;
+
+        let payload;
+        if (masked) {
+          const mask = buf.subarray(offset, offset + 4);
+          offset += 4;
+          payload = Buffer.allocUnsafe(len);
+          for (let i = 0; i < len; i++) payload[i] = buf[offset + i] ^ mask[i & 3];
+        } else {
+          payload = Buffer.from(buf.subarray(offset, offset + len));
+        }
+        buf = buf.subarray(total);
+
+        if (opcode === 0x8) {
+          socket.end();
+          return;
+        }
+        if (opcode === 0x9) {
+          socket.write(encodeServerWsFrame(0xa, payload));
+          continue;
+        }
+        if (opcode === 0x1 || opcode === 0x2) {
+          const waiter = messageWaiters.shift();
+          if (waiter) waiter({ payload, isBinary: opcode === 0x2 });
+        }
+      }
+    });
+
+    socket.on('close', () => {
+      sockets.delete(socket);
+      if (activeSocket === socket) activeSocket = null;
+    });
+  });
+
+  return {
+    server: wsServer,
+    sendAndWait(opcode, payloadBuf) {
+      return new Promise((resolve, reject) => {
+        if (!activeSocket || activeSocket.destroyed) {
+          return reject(new Error('No active tunnel WebSocket connection'));
+        }
+        messageWaiters.push(resolve);
+        activeSocket.write(encodeServerWsFrame(opcode, payloadBuf));
+      });
+    },
+    closeAll() {
+      for (const s of sockets) {
+        try { s.destroy(); } catch {}
+      }
+      return new Promise((resolve) => wsServer.close(resolve));
+    },
+  };
+}
 
 const TEST_SECRET = 'test-hmac-secret-12345';
 
@@ -463,7 +621,110 @@ async function run() {
       await new Promise((resolve) => budgetServer.close(resolve));
     }
 
-    console.log('[PASS] All self-tests passed (health, BASE_PATH, HMAC, gzip, tournament-start, binary EB/ER, compact-json, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling).');
+    // 10. End-to-end Client Tunnel mode (nextsuit-bridge.cjs + startServer({ tunnel: true }))
+    const mockWs = createMockArenaWsServer(TEST_SECRET, 'bot_selftest');
+    await new Promise((resolve) => mockWs.server.listen(0, '127.0.0.1', resolve));
+    const wsPort = mockWs.server.address().port;
+    const wsUrl = `ws://127.0.0.1:${wsPort}/ws/bot`;
+
+    try {
+      // 10a. Unencrypted ws:// to a non-loopback host must be refused by default
+      assert.throws(
+        () =>
+          startBridge({
+            wsUrl: 'ws://arena.nextsuit.org/ws/bot',
+            botId: 'bot_selftest',
+            hmacSecret: TEST_SECRET,
+            targetUrl: `http://127.0.0.1:${port}`,
+            quiet: true,
+          }),
+        /Refusing unencrypted ws:\/\//
+      );
+
+      // 10b. Bad HMAC signature must be rejected with HTTP 401
+      const badBridge = startBridge({
+        wsUrl,
+        botId: 'bot_selftest',
+        hmacSecret: 'wrong-secret',
+        targetUrl: `http://127.0.0.1:${port}`,
+        quiet: true,
+      });
+      let rejectedErr = null;
+      try {
+        await badBridge.ready;
+      } catch (err) {
+        rejectedErr = err;
+      } finally {
+        badBridge.stop();
+      }
+      assert.ok(rejectedErr, 'Expected bad WS signature to reject');
+      assert.strictEqual(rejectedErr.statusCode, 401);
+
+      // 10b. Start baseline-bot in single-command tunnel mode
+      let lastTunnelTimeoutMs;
+      const tunnelServer = startServer({
+        tunnel: true,
+        botId: 'bot_selftest',
+        hmacSecret: TEST_SECRET,
+        wsUrl,
+        quiet: true,
+        decideFn: (decisionReq, context) => {
+          lastTunnelTimeoutMs = context && context.arenaTimeoutMs;
+          return chooseAction(decisionReq);
+        },
+      });
+      try {
+        await tunnelServer.bridgeReady;
+
+        // Health over WSS JSON frame
+        const healthFrame = await mockWs.sendAndWait(
+          0x1,
+          JSON.stringify({ corrId: 1, op: 'health', timeoutMs: 5000 })
+        );
+        assert.strictEqual(healthFrame.isBinary, false);
+        const healthReply = JSON.parse(healthFrame.payload.toString('utf8'));
+        assert.strictEqual(healthReply.corrId, 1);
+        assert.strictEqual(healthReply.ok, true);
+        assert.strictEqual(healthReply.statusCode, 200);
+        assert.strictEqual(healthReply.payload.status, 'ok');
+
+        // Decide over WSS JSON frame (verifies action + X-Arena-Timeout-Ms forwarding)
+        const decideFrame = await mockWs.sendAndWait(
+          0x1,
+          JSON.stringify({ corrId: 2, op: 'decide', timeoutMs: 1000, payload: sampleReq })
+        );
+        assert.strictEqual(decideFrame.isBinary, false);
+        const decideReply = JSON.parse(decideFrame.payload.toString('utf8'));
+        assert.strictEqual(decideReply.corrId, 2);
+        assert.strictEqual(decideReply.ok, true);
+        assert.strictEqual(decideReply.statusCode, 200);
+        assert.strictEqual(decideReply.payload.action.type, 'ORDER_UP');
+        assert.strictEqual(lastTunnelTimeoutMs, 1000);
+
+        // Binary EB -> ER batch over WSS Binary frame
+        const wsBinReq = Buffer.allocUnsafe(6 + binReq.byteLength);
+        wsBinReq.writeUInt32BE(3, 0);    // corrId = 3
+        wsBinReq.writeUInt16BE(1300, 4); // timeoutMs = 1300
+        binReq.copy(wsBinReq, 6);
+
+        const binFrame = await mockWs.sendAndWait(0x2, wsBinReq);
+        assert.strictEqual(binFrame.isBinary, true);
+        assert.strictEqual(binFrame.payload.readUInt32BE(0), 3);
+        assert.strictEqual(binFrame.payload.readUInt16BE(4), 200);
+        const erPayload = binFrame.payload.subarray(6);
+        assert.strictEqual(erPayload[0], 0x45); // 'E'
+        assert.strictEqual(erPayload[1], 0x52); // 'R'
+        assert.strictEqual(erPayload.readUInt16BE(4), 2);
+        assert.strictEqual(lastTunnelTimeoutMs, 1300);
+      } finally {
+        if (tunnelServer.bridge) tunnelServer.bridge.stop();
+        await new Promise((resolve) => tunnelServer.close(resolve));
+      }
+    } finally {
+      await mockWs.closeAll();
+    }
+
+    console.log('[PASS] All self-tests passed (health, BASE_PATH, HMAC, gzip, tournament-start, binary EB/ER, compact-json, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling, WSS Client Tunnel).');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

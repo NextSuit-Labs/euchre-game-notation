@@ -27,11 +27,38 @@ Designed to be:
 Requires **Node.js 18+**. No `npm install` needed!
 
 ```bash
-# 1. Run built-in self-test
+# 1. Run built-in self-test (tests HTTP, binary EB/ER, compact JSON, and WSS Client Tunnel)
 npm test
+```
 
-# 2. Start locally (replace with the HMAC secret from Bot Arena)
-ARENA_HMAC_SECRET="your-secret-here" PORT=3001 npm start
+Copy `.env.example` to `.env` and store your credentials there (never pass `ARENA_HMAC_SECRET` inline in CLI commands so it stays out of shell history and process listings).
+
+### Option A: Client Tunnel Mode (`npm run start:tunnel`) — Recommended for Local / GPU Machines
+
+Run directly on your Windows, macOS, Linux, or local GPU machine with **zero hosting costs**—no public URL, port forwarding, or TLS certificate required:
+
+1. Register your bot in **Client Tunnel** mode at [Bot Arena](https://nextsuit.org/bots) to obtain `ARENA_BOT_ID` and `ARENA_HMAC_SECRET`.
+2. Add them to your local `.env` file:
+   ```env
+   ARENA_BOT_ID=bot_your_id_here
+   ARENA_HMAC_SECRET=ba_sec_your_secret_here
+   ```
+3. Start the bot + outbound WSS tunnel in a single command:
+   ```bash
+   npm run start:tunnel
+   ```
+   This binds the local HTTP bot strictly to `127.0.0.1` on an ephemeral port and connects outbound over WSS to `wss://arena.nextsuit.org/ws/bot` via `nextsuit-bridge.cjs` (with automatic reconnect on transient drops).
+
+> **When is `nextsuit-bridge.cjs` needed?**
+> - **Use `npm run start:tunnel`** to run this Node.js bot locally behind NAT/firewall.
+> - **Use `npm run bridge`** (`node nextsuit-bridge.cjs` with `BOT_TARGET_URL=http://127.0.0.1:PORT` in `.env`) to tunnel *any* external local HTTP bot (Python/PyTorch, Rust, Go, C++).
+> - **Not needed** if you host a public HTTPS server bot (`npm start`) or implement a native WSS client directly.
+
+### Option B: Standard HTTP Server Mode (`npm start`)
+
+```bash
+# Put ARENA_HMAC_SECRET in .env, then start the HTTP server on port 3001
+npm start
 ```
 
 Verify health:
@@ -163,17 +190,18 @@ Regardless of wire encoding (Standard JSON, Compact JSON, or Binary `EB`/`ER`), 
 
 ```text
 src/baseline-bot/
-├── server.js          # HTTP server, routing, HMAC verification, gzip, tournament-start
-├── types.d.ts         # Zero-dependency TypeScript definitions for DecisionRequest & BotAction
+├── server.js            # HTTP server, routing, HMAC verification, gzip, tournament-start, --tunnel
+├── nextsuit-bridge.cjs  # Zero-dependency outbound WSS Client Tunnel bridge (Protocol v1.0)
+├── types.d.ts           # Zero-dependency TypeScript definitions for DecisionRequest & BotAction
 ├── lib/
-│   ├── rules.js       # Canonical 24-card deck (EGN order), bower rules, computeLegalActions()
-│   ├── codec.js       # Binary EB/ER + Compact JSON codecs
-│   └── strategy.js    # Pluggable heuristic bot brain (replace with your AI!)
+│   ├── rules.js         # Canonical 24-card deck (EGN order), bower rules, computeLegalActions()
+│   ├── codec.js         # Binary EB/ER + Compact JSON codecs
+│   └── strategy.js      # Pluggable heuristic bot brain (replace with your AI!)
 ├── test/
-│   └── self-test.js   # Zero-dependency verification suite
-├── .env.example       # Environment variable reference
-├── LICENSE            # MIT License
-├── package.json       # Zero dependencies, CommonJS
+│   └── self-test.js     # Zero-dependency verification suite (HTTP + WSS Client Tunnel)
+├── .env.example         # Environment variable reference
+├── LICENSE              # MIT License
+├── package.json         # Zero dependencies, CommonJS
 └── README.md
 ```
 

@@ -532,17 +532,78 @@ function createBotServer(options = {}) {
 
 function startServer(options = {}) {
   loadDotEnv();
-  const port = Number(options.port || process.env.PORT) || 3001;
-  const host = options.host || process.env.HOST || '0.0.0.0';
+  const tunnel = options.tunnel !== undefined
+    ? Boolean(options.tunnel)
+    : (process.argv.includes('--tunnel') || String(process.env.ARENA_TUNNEL || '').toLowerCase() === 'true');
+  const quiet = Boolean(options.quiet);
+
+  let botId = '';
+  let hmacSecret = '';
+  let wsUrl = '';
+  if (tunnel) {
+    botId = String(options.botId !== undefined ? options.botId : (process.env.ARENA_BOT_ID || '')).trim();
+    hmacSecret = String(options.hmacSecret !== undefined ? options.hmacSecret : (process.env.ARENA_HMAC_SECRET || '')).trim();
+    wsUrl = String(options.wsUrl || process.env.ARENA_WS_URL || 'wss://arena.nextsuit.org/ws/bot').trim();
+    if (!botId || !hmacSecret) {
+      throw new Error(
+        'Tunnel mode requires ARENA_BOT_ID and ARENA_HMAC_SECRET (store them in a local .env file or environment variables).'
+      );
+    }
+  }
+
+  let port;
+  let host;
+  if (tunnel) {
+    host = options.host || '127.0.0.1';
+    if (options.port !== undefined) {
+      port = Number(options.port);
+    } else if (process.env.PORT !== undefined && String(process.env.PORT).trim() !== '') {
+      port = Number(process.env.PORT);
+    } else {
+      port = 0; // Ephemeral local port to avoid conflicts
+    }
+  } else {
+    port = Number(options.port || process.env.PORT) || 3001;
+    host = options.host || process.env.HOST || '0.0.0.0';
+  }
+
   const server = createBotServer(options);
+
+  let resolveBridgeReady = null;
+  let rejectBridgeReady = null;
+  if (tunnel) {
+    server.bridgeReady = new Promise((resolve, reject) => {
+      resolveBridgeReady = resolve;
+      rejectBridgeReady = reject;
+    });
+  }
 
   const onListening = () => {
     const addr = server.address();
     const bindDesc = typeof addr === 'string' ? addr : `${addr.address}:${addr.port}`;
     const hasSecret = Boolean(options.hmacSecret !== undefined ? options.hmacSecret : process.env.ARENA_HMAC_SECRET);
-    console.log(`[Euchre Bot Server] Listening on ${bindDesc} (Protocol v${PROTOCOL_VERSION})`);
-    if (!hasSecret && String(process.env.ALLOW_UNAUTHENTICATED || '').toLowerCase() !== 'true') {
-      console.warn('[Euchre Bot Server] WARNING: ARENA_HMAC_SECRET is not set. POST /v1/* requests will return HTTP 401 until configured.');
+    if (!quiet) {
+      console.log(`[Euchre Bot Server] Listening on ${bindDesc} (Protocol v${PROTOCOL_VERSION})`);
+      if (!hasSecret && String(process.env.ALLOW_UNAUTHENTICATED || '').toLowerCase() !== 'true') {
+        console.warn('[Euchre Bot Server] WARNING: ARENA_HMAC_SECRET is not set. POST /v1/* requests will return HTTP 401 until configured.');
+      }
+    }
+
+    if (tunnel) {
+      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      const { startBridge } = require('./nextsuit-bridge.cjs');
+      const bridge = startBridge({
+        wsUrl,
+        botId,
+        hmacSecret,
+        targetUrl: `http://127.0.0.1:${actualPort}`,
+        quiet,
+      });
+      server.bridge = bridge;
+      bridge.ready.then(
+        () => resolveBridgeReady && resolveBridgeReady(),
+        (err) => rejectBridgeReady && rejectBridgeReady(err)
+      );
     }
   };
 
@@ -552,7 +613,28 @@ function startServer(options = {}) {
 }
 
 if (require.main === module) {
-  startServer();
+  let server;
+  try {
+    server = startServer();
+  } catch (err) {
+    console.error(`[Euchre Bot Server] ERROR: ${err && err.message ? err.message : err}`);
+    process.exit(1);
+  }
+
+  if (server.bridgeReady) {
+    server.bridgeReady.catch((err) => {
+      console.error(`[Euchre Bot Server] Tunnel connection failed: ${err && err.message ? err.message : err}`);
+      if (server.bridge) server.bridge.stop();
+      server.close(() => process.exit(1));
+    });
+  }
+
+  const shutdown = () => {
+    if (server.bridge) server.bridge.stop();
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 module.exports = {

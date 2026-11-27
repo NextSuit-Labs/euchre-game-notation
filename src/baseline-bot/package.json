@@ -11,6 +11,8 @@
   },
   "scripts": {
     "start": "node server.js",
+    "start:tunnel": "node server.js --tunnel",
+    "bridge": "node nextsuit-bridge.cjs",
     "test": "node test/self-test.js"
   },
   "keywords": [

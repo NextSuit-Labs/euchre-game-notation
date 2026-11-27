@@ -31,9 +31,9 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.6.7`
+- **Current npm package:** `1.6.8`
 - **Schema family:** `1.6` (EGN) / `1.3` (EMN)
-- **Highlights:** Added the MIT-licensed, zero-dependency **Baseline Bot Server** (`src/baseline-bot/`) for the International Euchre Bot Competition (Protocol v1.0, Binary `EB`/`ER`, Compact/Standard JSON, HMAC-SHA256, async/batch handlers, and TypeScript definitions); EMN v1.3 with `DUPLICATE` match format and `matchFormat.parameters`.
+- **Highlights:** Added outbound **WSS Client Tunnel mode (`--tunnel` / `nextsuit-bridge.cjs`)** to `src/baseline-bot/` so local and GPU bots can connect to the International Euchre Bot Competition without a public URL or TLS certificate; MIT-licensed, zero-dependency Baseline Bot Server; and EMN v1.3 with `DUPLICATE` match format and `matchFormat.parameters`.
 
 See [changelog.md](changelog.md) for full release details.
 
@@ -649,9 +649,10 @@ The **[International Euchre Bot Competition](https://nextsuit.org/bots)** is an 
 
 To help bot developers get started quickly, this repository includes a standalone, MIT-licensed starter bot server in [`src/baseline-bot/`](src/baseline-bot/):
 * **Zero Runtime Dependencies**: Pure Node.js 18+ (`http`, `crypto`, `zlib`, `fs`, `path`) with no `npm install` or build step required.
+* **Two Run Modes (HTTP Server or Outbound Client Tunnel)**: Run as a standard HTTPS/HTTP server (`npm start`) or connect outbound over WSS from any local/GPU machine with zero hosting costs via `npm run start:tunnel` (powered by [`src/baseline-bot/nextsuit-bridge.cjs`](src/baseline-bot/nextsuit-bridge.cjs), which can also tunnel external Python/Rust/Go/C++ local bots via `npm run bridge`).
 * **Full Protocol v1.0 Support**: Handles Standard JSON, Compact JSON, and Binary `EB`/`ER` batch encodings, gzip compression, HMAC-SHA256 authentication (`ARENA_HMAC_SECRET`), `X-Arena-Timeout-Ms` deadline forwarding, and `/v1/tournament-start`.
 * **Pluggable AI Brain**: Replace `chooseAction(request)` in [`src/baseline-bot/lib/strategy.js`](src/baseline-bot/lib/strategy.js) or pass an async `decideFn` / `decideBatchFn` to `createBotServer`, backed by full TypeScript definitions in [`src/baseline-bot/types.d.ts`](src/baseline-bot/types.d.ts).
-* **Built-In Self-Test**: Run `node src/baseline-bot/test/self-test.js` to verify all endpoints, encodings, auth, and rules locally.
+* **Built-In Self-Test**: Run `npm --prefix src/baseline-bot test` to verify all endpoints, encodings, auth, rules, and WSS Client Tunnel roundtrips locally.
 
 See [`src/baseline-bot/README.md`](src/baseline-bot/README.md) for the full schema reference, deployment guide, and protocol notes.
 

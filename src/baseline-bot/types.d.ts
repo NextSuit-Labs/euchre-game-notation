@@ -180,6 +180,19 @@ export type DecideBatchFn = (
   context?: DecideContext
 ) => BotAction[] | Promise<BotAction[]>;
 
+export interface BridgeHandle {
+  ready: Promise<void>;
+  getStats(): { requestsHandled: number; connected: boolean };
+  stop(): void;
+}
+
+export interface BotServerInstance extends http.Server {
+  /** Present when started with `tunnel: true` (after the local HTTP server binds). */
+  bridge?: BridgeHandle;
+  /** Resolves once the initial outbound WSS tunnel handshake succeeds. */
+  bridgeReady?: Promise<void>;
+}
+
 export interface BotServerOptions {
   hmacSecret?: string;
   allowUnauthenticated?: boolean;
@@ -187,6 +200,14 @@ export interface BotServerOptions {
   basePath?: string;
   port?: number;
   host?: string;
+  /** Enable outbound Client Tunnel mode via `nextsuit-bridge.cjs` (binds HTTP to 127.0.0.1). */
+  tunnel?: boolean;
+  /** Registered Bot Arena bot ID (required when `tunnel: true`). */
+  botId?: string;
+  /** Arena WebSocket tunnel URL (defaults to `wss://arena.nextsuit.org/ws/bot`). */
+  wsUrl?: string;
+  /** Suppress startup/bridge console logs. */
+  quiet?: boolean;
   bot?: BotIdentity;
   /** Single-decision handler (sync or async). Defaults to `lib/strategy.js#chooseAction`. */
   decideFn?: DecideFn;
@@ -199,7 +220,7 @@ export interface BotServerOptions {
 }
 
 export function createBotServer(options?: BotServerOptions): http.Server;
-export function startServer(options?: BotServerOptions): http.Server;
+export function startServer(options?: BotServerOptions): BotServerInstance;
 export function verifyArenaSignature(
   secret: string,
   rawBody: Buffer | string,
