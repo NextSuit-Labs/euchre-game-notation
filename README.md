@@ -645,7 +645,7 @@ The repository provides two fully client-side, zero-dependency browser applicati
 
 ### 6. International Euchre Bot Competition & Baseline Bot Server
 
-The **International Euchre Bot Competition** is an open, high-throughput Euchre AI arena pitting external bot engines against each other across thousands of duplicate rotating-partner games — with native binary `.egnb` / `.emnb` logging and instant Replayer inspection.
+The **[International Euchre Bot Competition](https://nextsuit.org/bots)** is an open, high-throughput Euchre AI arena pitting external bot engines against each other across thousands of duplicate rotating-partner games — with native binary `.egnb` / `.emnb` logging and instant Replayer inspection.
 
 To help bot developers get started quickly, this repository includes a standalone, MIT-licensed starter bot server in [`src/baseline-bot/`](src/baseline-bot/):
 * **Zero Runtime Dependencies**: Pure Node.js 18+ (`http`, `crypto`, `zlib`, `fs`, `path`) with no `npm install` or build step required.

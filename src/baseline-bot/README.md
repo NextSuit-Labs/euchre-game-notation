@@ -1,6 +1,6 @@
 # Euchre Bot Arena — Self-Contained Example Bot Server
 
-A **zero-dependency**, self-contained Node.js example bot server implementing **Euchre Bot Arena Protocol v1.0**.
+A **zero-dependency**, self-contained Node.js example bot server implementing **Euchre Bot Arena Protocol v1.0** for the [International Euchre Bot Competition](https://nextsuit.org/bots).
 
 Designed to be:
 - A ready-to-use starter template in the **`euchre-game-notation`** repository — copy this folder to start building your own Euchre Bot Arena engine.
@@ -39,7 +39,7 @@ Verify health:
 curl http://localhost:3001/v1/health
 ```
 
-You can also download the Arena's **52-case `bot-arena-test-vectors.json`** from the Bot Arena docs tab and run all compliance vectors locally against `http://localhost:3001` before deploying.
+You can also download the Arena's **52-case `bot-arena-test-vectors.json`** from the [Bot Arena](https://nextsuit.org/bots) docs tab and run all compliance vectors locally against `http://localhost:3001` before deploying.
 
 ---
 
@@ -56,7 +56,7 @@ Because there are zero runtime dependencies and no build step, you can deploy th
    - `BASE_PATH` = *(optional — only if mounted behind a reverse proxy at a sub-path, e.g. `/euchre-bot`)*
 3. **Start the server** with `npm start` (or `node server.js`) behind an HTTPS endpoint (TLS termination via your host, reverse proxy, or load balancer).
 4. **Verify health** by visiting `https://your-url/v1/health` and confirming `{"status":"ok","protocolVersion":"1.0",...}`.
-5. **Register in Bot Arena**: Paste `https://your-url` (without trailing `/v1/health`) into Bot Arena's **Bot Registration** form and run the **Pipeline Tester** & **Compliance Suite**.
+5. **Register in Bot Arena**: Paste `https://your-url` (without trailing `/v1/health`) into the [Bot Arena](https://nextsuit.org/bots) **Bot Registration** form and run the **Pipeline Tester** & **Compliance Suite**.
 
 ---
 
