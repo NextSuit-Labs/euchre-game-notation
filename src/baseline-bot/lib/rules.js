@@ -7,7 +7,7 @@
 
 'use strict';
 
-const PROTOCOL_VERSION = '1.0';
+const PROTOCOL_VERSION = '1.1';
 
 /** Canonical seat order (indices 0..3) */
 const SEATS = Object.freeze(['N', 'E', 'S', 'W']);

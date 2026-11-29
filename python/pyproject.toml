@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "euchre-game-notation"
+version = "1.6.9"
+description = "Python utilities for Euchre Game Notation (EGN) and Euchre Match Notation (EMN) — bitpacking, .egnb/.emnb binary conversion, rules engine, hand inference, gameplay validation, and canonical hashing."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [
+  { name = "NextSuit Labs", email = "rob@nextsuitlabs.com" }
+]
+keywords = ["euchre", "egn", "emn", "notation", "cards", "specification", "ai", "ml"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Games/Entertainment :: Board Games",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.urls]
+Homepage = "https://github.com/NextSuit-Labs/euchre-game-notation"
+Repository = "https://github.com/NextSuit-Labs/euchre-game-notation"
+Issues = "https://github.com/NextSuit-Labs/euchre-game-notation/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+euchre_game_notation = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

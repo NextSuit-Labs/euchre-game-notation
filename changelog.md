@@ -4,6 +4,15 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.9] - 2026-11-29
+### Added & Improved
+- **Zero-Dependency Python Utilities (`python/`)**:
+  - Added a standalone Python (`>= 3.10`) package (`euchre-game-notation`) in `python/` with zero runtime dependencies, supporting V0–V3 bitpacking, pure-Python `.egnb` / `.emnb` Protobuf codecs, rules engine (`infer_player_cards`, `compile_deal_steps`, `calculate_final_score`), gameplay validation, canonical SHA-256 hashing, and EMN v1.3 scoring/combining/extraction.
+  - Added cross-language parity tests (`python/tests/test_egn_and_parity.py`) verifying bit-exact equivalence and binary roundtrips between Python and TypeScript.
+- **NextSuit Bot Arena Protocol v1.1 Support (`schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md`, `src/baseline-bot/`)**:
+  - Added the full formal Bot Engine Protocol specification covering Protocol v1.0 and v1.1 (`server_http`, `client_ws`, Standard/Compact JSON, Binary `EB` v1/v2 → `ER` v1, timeouts, WS close codes, and `/v1/game-end`).
+  - Upgraded `src/baseline-bot/` to Protocol `1.1` (100% backwards-compatible with v1.0): decodes `lastHand` in Standard JSON, Compact JSON (`lh` 15-tuple), and Binary `EB` v2 (`wireVersion = 0x02`), adds `POST /v1/game-end` (HTTP & WSS `op: "game_end"` in `nextsuit-bridge.cjs`), upgrades `GameReadTracker` to consume exact `lastHand` / `GAME_END` summaries, and expands `types.d.ts` and `test/self-test.js`.
+
 ## [1.6.8] - 2026-11-27
 ### Added & Improved
 - **Baseline Bot Client Tunnel Support (`src/baseline-bot/nextsuit-bridge.cjs`, `server.js`)**:

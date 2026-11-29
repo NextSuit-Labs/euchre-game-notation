@@ -23,3 +23,11 @@ UNTRACKED*
 # Environment files (may contain secrets such as ARENA_HMAC_SECRET)
 .env
 .env.local
+
+# Python build & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+python/build/
+python/dist/

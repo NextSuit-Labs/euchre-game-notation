@@ -31,9 +31,9 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.6.8`
+- **Current npm package:** `1.6.9`
 - **Schema family:** `1.6` (EGN) / `1.3` (EMN)
-- **Highlights:** Added outbound **WSS Client Tunnel mode (`--tunnel` / `nextsuit-bridge.cjs`)** to `src/baseline-bot/` so local and GPU bots can connect to the International Euchre Bot Competition without a public URL or TLS certificate; MIT-licensed, zero-dependency Baseline Bot Server; and EMN v1.3 with `DUPLICATE` match format and `matchFormat.parameters`.
+- **Highlights:** Added the zero-dependency **Python utilities package (`python/`)** with bit-exact TypeScript parity (bitpacker V0–V3, `.egnb`/`.emnb` binary codecs, rules engine, `infer_player_cards`, gameplay validation, canonical SHA-256 hashing, and EMN v1.3); added the **NextSuit Bot Arena Protocol Specification** (`schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md`); and outbound WSS Client Tunnel mode (`--tunnel` / `nextsuit-bridge.cjs`) in `src/baseline-bot/`.
 
 See [changelog.md](changelog.md) for full release details.
 
@@ -655,6 +655,19 @@ To help bot developers get started quickly, this repository includes a standalon
 * **Built-In Self-Test**: Run `npm --prefix src/baseline-bot test` to verify all endpoints, encodings, auth, rules, and WSS Client Tunnel roundtrips locally.
 
 See [`src/baseline-bot/README.md`](src/baseline-bot/README.md) for the full schema reference, deployment guide, and protocol notes.
+
+### 7. Python Utilities (`python/`)
+
+For ML/RL bot developers, data scientists, and Python tooling, this repository includes a zero-dependency Python (`>= 3.10`) package in [`python/`](python/):
+
+```bash
+pip install "git+https://github.com/NextSuit-Labs/euchre-game-notation.git#subdirectory=python"
+```
+
+* **Zero Runtime Dependencies**: Pure Python stdlib—no `protoc` or C extensions required.
+* **Bit-Exact Parity with TypeScript**: Supports V0/V1/V2/V3 deal bitpacking (`pack_deal`, `unpack_deal`), `.egnb` / `.emnb` Protobuf binary conversion, rules engine & hand inference (`infer_player_cards`, `compile_deal_steps`, `calculate_final_score`), gameplay validation, canonical SHA-256 hashing, and the full EMN v1.3 suite.
+
+See [`python/README.md`](python/README.md) for usage examples and test instructions.
 
 ### 🔒 Security & Safe Rendering Guidelines
 

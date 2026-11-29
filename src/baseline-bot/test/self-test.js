@@ -289,8 +289,10 @@ async function run() {
       assert.strictEqual(res.status, 200);
       const json = JSON.parse(res.body.toString('utf8'));
       assert.strictEqual(json.status, 'ok');
-      assert.strictEqual(json.protocolVersion, '1.0');
+      assert.strictEqual(json.protocolVersion, '1.1');
       assert.strictEqual(json.capabilities.batch, true);
+      assert.strictEqual(json.capabilities.lastHandSummary, true);
+      assert.strictEqual(json.capabilities.gameEndCallback, true);
       assert.ok(json.capabilities.encodings.includes('binary'));
       assert.ok(json.capabilities.encodings.includes('compact-json'));
     }
@@ -716,6 +718,55 @@ async function run() {
         assert.strictEqual(erPayload[1], 0x52); // 'R'
         assert.strictEqual(erPayload.readUInt16BE(4), 2);
         assert.strictEqual(lastTunnelTimeoutMs, 1300);
+
+        // Protocol v1.1: game_end over WSS JSON frame
+        const gameEndEvent = {
+          protocolVersion: '1.1',
+          event: 'GAME_END',
+          gameId: 'g_9f3a1c2e',
+          seat: 'S',
+          finalScores: { NS: 10, EW: 6 },
+          winner: 'NS',
+          forfeitedBy: null,
+          handsPlayed: 9,
+          lastHand: {
+            handNumber: 9,
+            dealer: 'W',
+            upcard: 'Jh',
+            ownDiscard: null,
+            trump: 'h',
+            maker: 'N',
+            goingAlone: true,
+            sittingOutSeat: 'S',
+            passedOut: false,
+            bidHistory: [{ seat: 'N', round: 1, action: 'ORDER_UP', alone: true }],
+            completedTricks: [
+              {
+                leader: 'N',
+                winner: 'N',
+                plays: [
+                  { seat: 'N', card: 'Jh' },
+                  { seat: 'E', card: '9h' },
+                  { seat: 'W', card: 'Th' },
+                ],
+              },
+            ],
+            tricksWon: { NS: 5, EW: 0 },
+            pointsAwarded: { NS: 4, EW: 0 },
+          },
+        };
+        const gameEndFrame = await mockWs.sendAndWait(
+          0x1,
+          JSON.stringify({ corrId: 4, op: 'game_end', timeoutMs: 2000, payload: gameEndEvent })
+        );
+        const gameEndReply = JSON.parse(gameEndFrame.payload.toString('utf8'));
+        assert.strictEqual(gameEndReply.corrId, 4);
+        assert.strictEqual(gameEndReply.ok, true);
+        assert.strictEqual(gameEndReply.statusCode, 200);
+        assert.strictEqual(gameEndReply.payload.ok, true);
+        const trackedGameEnd = defaultReadTracker.getGameState('g_9f3a1c2e');
+        assert.ok(trackedGameEnd && trackedGameEnd.finished === true);
+        assert.strictEqual(trackedGameEnd.seats.N.marches, 1);
       } finally {
         if (tunnelServer.bridge) tunnelServer.bridge.stop();
         await new Promise((resolve) => tunnelServer.close(resolve));
@@ -724,7 +775,160 @@ async function run() {
       await mockWs.closeAll();
     }
 
-    console.log('[PASS] All self-tests passed (health, BASE_PATH, HMAC, gzip, tournament-start, binary EB/ER, compact-json, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling, WSS Client Tunnel).');
+    // 11. Protocol v1.1: Binary EB v2 (wireVersion=0x02) + Compact JSON `lh` + HTTP POST /v1/game-end
+    const seenV11LastHands = [];
+    let seenHttpGameEnd = null;
+    const v11Server = createBotServer({
+      hmacSecret: TEST_SECRET,
+      decideFn: (decisionReq) => {
+        seenV11LastHands.push(decisionReq.lastHand);
+        return chooseAction(decisionReq);
+      },
+      onGameEnd: async (ev) => {
+        seenHttpGameEnd = ev;
+      },
+    });
+    await new Promise((resolve) => v11Server.listen(0, '127.0.0.1', resolve));
+    const v11Port = v11Server.address().port;
+    try {
+      // 11a. Binary EB v2 with 2 decisions: first hasLastHand=0x00, second hasLastHand=0x01
+      const v2Hdr = Buffer.from([0x45, 0x42, 0x02, 0x01, 10, 0, 0x00, 0x02]);
+      const v2D0 = Buffer.from([
+        0x00, 0x00,
+        0xaa, 0xbb, 0xcc, 0xdd,
+        0x01,
+        0xff,
+        (0 << 6) | (1 << 4) | (0 << 2) | (0 << 1) | 0,
+        0, 0,
+        cardToId('9s'),
+        (0 << 6) | (4 << 3) | 4,
+        0x03, 0xe8,
+        5, cardToId('Js'), cardToId('Jc'), cardToId('As'), cardToId('Ks'), cardToId('Ah'),
+        0, 0,
+        (1 << 6) | (4 << 3) | 0,
+        0x00, // hasLastHand = 0x00 (Hand 1)
+      ]);
+      const v2D1 = Buffer.from([
+        0x00, 0x01,
+        0xaa, 0xbb, 0xcc, 0xdd,
+        0x02,
+        0xff,
+        (0 << 6) | (2 << 4) | (1 << 2) | (0 << 1) | 0,
+        4, 0,
+        cardToId('9c'),
+        (0 << 6) | (4 << 3) | 4,
+        0x03, 0xe8,
+        5, cardToId('Js'), cardToId('Jc'), cardToId('As'), cardToId('Ks'), cardToId('Ah'),
+        0, 0,
+        (2 << 6) | (4 << 3) | 0,
+        0x01, // hasLastHand = 0x01 (Hand 1 summary)
+        0x01, // lhHandNumber = 1
+        (3 << 6) | (1 << 5) | (1 << 4) | (0 << 3), // dealer=W(3), goingAlone=1, hasTrump=1, passedOut=0
+        cardToId('Jh'), // lhUpcard = Jh
+        0xff,           // lhOwnDiscard = none
+        (suitToIndex('h') << 6) | (seatToIndex('N') << 3) | seatToIndex('S'), // trump=h, maker=N, sittingOut=S
+        (5 << 4) | 0,   // tricksWon: NS=5, EW=0
+        (4 << 4) | 0,   // pointsAwarded: NS=4, EW=0
+        1, (0 << 6) | (0 << 5) | (1 << 3) | (0 << 1) | 1, // 1 bid: N R1 ORDER_UP alone=1
+        1, (0 << 6) | (0 << 4) | 3, // 1 trick: leader=N, winner=N, 3 plays
+        (0 << 6) | cardToId('Jh'),
+        (1 << 6) | cardToId('9h'),
+        (3 << 6) | cardToId('Th'),
+      ]);
+      const v2BinReq = Buffer.concat([v2Hdr, v2D0, v2D1]);
+      const v2BinRes = await request(
+        v11Port,
+        'POST',
+        '/v1/decide-batch',
+        {
+          'Content-Type': 'application/octet-stream',
+          Accept: 'application/octet-stream',
+          'X-Arena-Encoding': 'binary',
+          ...sign(TEST_SECRET, v2BinReq),
+        },
+        v2BinReq
+      );
+      assert.strictEqual(v2BinRes.status, 200);
+      assert.strictEqual(v2BinRes.body[2], 0x01, 'ER response must remain WIRE_VERSION 0x01');
+      assert.strictEqual(seenV11LastHands[0], null);
+      assert.strictEqual(seenV11LastHands[1].handNumber, 1);
+      assert.strictEqual(seenV11LastHands[1].dealer, 'W');
+      assert.strictEqual(seenV11LastHands[1].upcard, 'Jh');
+      assert.strictEqual(seenV11LastHands[1].trump, 'h');
+      assert.strictEqual(seenV11LastHands[1].maker, 'N');
+      assert.strictEqual(seenV11LastHands[1].goingAlone, true);
+      assert.strictEqual(seenV11LastHands[1].sittingOutSeat, 'S');
+      assert.deepStrictEqual(seenV11LastHands[1].tricksWon, { NS: 5, EW: 0 });
+      assert.deepStrictEqual(seenV11LastHands[1].pointsAwarded, { NS: 4, EW: 0 });
+      assert.strictEqual(seenV11LastHands[1].completedTricks[0].plays.length, 3);
+
+      // 11b. Compact JSON with 15-element `lh` tuple
+      const v11CompactBuf = Buffer.from(JSON.stringify({
+        v: '1.1',
+        bid: 'batch-v11-compact',
+        r: [10, 1, 0, 0],
+        d: [{
+          id: 'c-v11',
+          gid: 'g_11223344',
+          hn: 5,
+          dt: 0,
+          s: 1,
+          d: 0,
+          sc: [4, 2],
+          h: ['Js', 'Jc', 'As', 'Ks', 'Ah'].map(cardToId),
+          u: cardToId('9s'),
+          od: -1,
+          t: -1,
+          mk: -1,
+          ga: 0,
+          so: -1,
+          bh: [],
+          ct: [],
+          tr: [1, -1, []],
+          tb: 1000,
+          lh: [4, 3, cardToId('Jh'), -1, 1, 0, 1, 2, 0, 5, 0, 4, 0, [[0, 1, 1, -1, 1]], [[0, 0, [[0, cardToId('Jh')], [1, cardToId('9h')], [3, cardToId('Th')]]]]],
+        }],
+      }), 'utf8');
+      const v11CompactRes = await request(
+        v11Port,
+        'POST',
+        '/v1/decide-batch',
+        { 'Content-Type': 'application/json', 'X-Arena-Encoding': 'compact-json', ...sign(TEST_SECRET, v11CompactBuf) },
+        v11CompactBuf
+      );
+      assert.strictEqual(v11CompactRes.status, 200);
+      const compactLh = seenV11LastHands[2];
+      assert.strictEqual(compactLh.handNumber, 4);
+      assert.strictEqual(compactLh.maker, 'N');
+      assert.deepStrictEqual(compactLh.pointsAwarded, { NS: 4, EW: 0 });
+
+      // 11c. HTTP POST /v1/game-end
+      const httpGeBuf = Buffer.from(JSON.stringify({
+        protocolVersion: '1.1',
+        event: 'GAME_END',
+        gameId: 'g_11223344',
+        seat: 'E',
+        finalScores: { NS: 10, EW: 4 },
+        winner: 'NS',
+        forfeitedBy: null,
+        handsPlayed: 5,
+        lastHand: null,
+      }), 'utf8');
+      const httpGeRes = await request(
+        v11Port,
+        'POST',
+        '/v1/game-end',
+        { 'Content-Type': 'application/json', ...sign(TEST_SECRET, httpGeBuf) },
+        httpGeBuf
+      );
+      assert.strictEqual(httpGeRes.status, 200);
+      assert.strictEqual(JSON.parse(httpGeRes.body.toString('utf8')).ok, true);
+      assert.strictEqual(seenHttpGameEnd.gameId, 'g_11223344');
+    } finally {
+      await new Promise((resolve) => v11Server.close(resolve));
+    }
+
+    console.log('[PASS] All self-tests passed (health v1.1, BASE_PATH, HMAC, gzip, tournament-start, binary EB v1/v2 -> ER v1, compact-json + lh, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling, HTTP & WSS game-end, WSS Client Tunnel).');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

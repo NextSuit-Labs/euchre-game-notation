@@ -106,6 +106,34 @@ export type BotAction =
   | DiscardAction
   | PlayCardAction;
 
+export interface LastHandSummary {
+  handNumber: number;
+  dealer: Seat;
+  upcard: Card;
+  ownDiscard: Card | null;
+  trump: Suit | null;
+  maker: Seat | null;
+  goingAlone: boolean;
+  sittingOutSeat: Seat | null;
+  passedOut: boolean;
+  bidHistory: BidHistoryEntry[];
+  completedTricks: CompletedTrick[];
+  tricksWon: Scores;
+  pointsAwarded: Scores;
+}
+
+export interface GameEndEvent {
+  protocolVersion: string;
+  event: 'GAME_END';
+  gameId: string;
+  seat: Seat;
+  finalScores: Scores;
+  winner: 'NS' | 'EW' | 'TIE';
+  forfeitedBy: Seat | null;
+  handsPlayed: number;
+  lastHand: LastHandSummary | null;
+}
+
 /**
  * Normalized decision request passed to `chooseAction` / `decideFn` / `decideBatchFn`
  * regardless of whether the Arena sent Standard JSON, Compact JSON, or Binary EB/ER.
@@ -153,6 +181,8 @@ export interface DecisionRequest {
   legalActions?: BotAction[];
   /** Per-decision time budget in milliseconds (e.g. 1000ms in Ranked Play). */
   timeBudgetMs: number;
+  /** Protocol v1.1: completed public summary of the previous hand, or null on Hand 1 / v1.0. */
+  lastHand?: LastHandSummary | null;
 }
 
 export interface BotIdentity {
@@ -179,6 +209,7 @@ export type DecideBatchFn = (
   requests: DecisionRequest[],
   context?: DecideContext
 ) => BotAction[] | Promise<BotAction[]>;
+export type OnGameEndFn = (event: GameEndEvent) => void | Promise<void>;
 
 export interface BridgeHandle {
   ready: Promise<void>;
@@ -208,6 +239,14 @@ export interface BotServerOptions {
   wsUrl?: string;
   /** Suppress startup/bridge console logs. */
   quiet?: boolean;
+  /** Protocol version to advertise in `/v1/health` (defaults to `'1.1'`). */
+  protocolVersion?: '1.0' | '1.1';
+  /** Advertise Protocol v1.1 `lastHandSummary` capability (default `true` when `protocolVersion === '1.1'`). */
+  lastHandSummary?: boolean;
+  /** Advertise Protocol v1.1 `gameEndCallback` capability (default `true` when `protocolVersion === '1.1'`). */
+  gameEndCallback?: boolean;
+  /** Optional handler invoked on `POST /v1/game-end` (defaults to `GameReadTracker.observeGameEnd`). */
+  onGameEnd?: OnGameEndFn;
   bot?: BotIdentity;
   /** Single-decision handler (sync or async). Defaults to `lib/strategy.js#chooseAction`. */
   decideFn?: DecideFn;

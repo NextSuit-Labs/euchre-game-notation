@@ -57,17 +57,29 @@ class GameReadTracker {
           SEATS.map((s) => [s, { calls: 0, loners: 0, passes: 0, euchred: 0, marches: 0 }])
         ),
         seenBidKeys: new Set(),
+        recordedLastHands: new Set(),
       };
       this.games.set(gid, state);
       this.evictIfNeeded(now);
     }
 
+    // Protocol v1.1: record exact previous-hand summary once per handNumber
+    if (request.lastHand && typeof request.lastHand === 'object') {
+      this._recordLastHand(state, request.lastHand);
+    }
+
     const hn = Number(request.handNumber) || 1;
     const scores = request.scores || { NS: 0, EW: 0 };
 
-    // Detect hand transition -> attribute previous hand's score delta to previous maker
+    // Detect hand transition -> fallback to v1.0 score-delta attribution if lastHand was not provided
     if (hn > state.lastHandNumber) {
-      if (state.lastHandNumber > 0 && state.lastMaker && state.seats[state.lastMaker]) {
+      if (
+        !request.lastHand &&
+        state.lastHandNumber > 0 &&
+        !state.recordedLastHands.has(state.lastHandNumber) &&
+        state.lastMaker &&
+        state.seats[state.lastMaker]
+      ) {
         const makerIsNS = state.lastMaker === 'N' || state.lastMaker === 'S';
         const deltaNS = (scores.NS || 0) - (state.lastScores.NS || 0);
         const deltaEW = (scores.EW || 0) - (state.lastScores.EW || 0);
@@ -106,6 +118,72 @@ class GameReadTracker {
       state.lastMaker = request.maker;
     }
 
+    return state;
+  }
+
+  _recordLastHand(state, lh) {
+    const lhNum = Number(lh.handNumber);
+    if (!Number.isFinite(lhNum) || lhNum <= 0 || state.recordedLastHands.has(lhNum)) {
+      return;
+    }
+    state.recordedLastHands.add(lhNum);
+
+    if (Array.isArray(lh.bidHistory)) {
+      lh.bidHistory.forEach((b, idx) => {
+        const key = `${lhNum}:${idx}`;
+        if (state.seenBidKeys.has(key)) return;
+        state.seenBidKeys.add(key);
+        const seatStats = state.seats[b.seat];
+        if (!seatStats) return;
+        if (b.action === 'PASS') {
+          seatStats.passes++;
+        } else if (b.action === 'ORDER_UP' || b.action === 'CALL_TRUMP') {
+          seatStats.calls++;
+          if (b.alone) seatStats.loners++;
+        }
+      });
+    }
+
+    if (!lh.passedOut && lh.maker && state.seats[lh.maker] && lh.pointsAwarded) {
+      const makerIsNS = lh.maker === 'N' || lh.maker === 'S';
+      const makerPts = makerIsNS ? (lh.pointsAwarded.NS || 0) : (lh.pointsAwarded.EW || 0);
+      const oppPts = makerIsNS ? (lh.pointsAwarded.EW || 0) : (lh.pointsAwarded.NS || 0);
+      if (oppPts >= 2) {
+        state.seats[lh.maker].euchred++;
+      } else if (makerPts >= 2) {
+        state.seats[lh.maker].marches++;
+      }
+    }
+  }
+
+  observeGameEnd(event) {
+    if (!event || !event.gameId) return null;
+    const now = Date.now();
+    let state = this.games.get(event.gameId);
+    if (!state) {
+      state = {
+        gameId: event.gameId,
+        lastSeenMs: now,
+        lastHandNumber: Number(event.handsPlayed) || 0,
+        lastScores: event.finalScores || { NS: 0, EW: 0 },
+        lastMaker: null,
+        seats: Object.fromEntries(
+          SEATS.map((s) => [s, { calls: 0, loners: 0, passes: 0, euchred: 0, marches: 0 }])
+        ),
+        seenBidKeys: new Set(),
+        recordedLastHands: new Set(),
+      };
+      this.games.set(event.gameId, state);
+      this.evictIfNeeded(now);
+    } else {
+      state.lastSeenMs = now;
+    }
+    if (event.lastHand && typeof event.lastHand === 'object') {
+      this._recordLastHand(state, event.lastHand);
+    }
+    state.finished = true;
+    state.finalScores = event.finalScores || state.lastScores;
+    state.winner = event.winner || null;
     return state;
   }
 

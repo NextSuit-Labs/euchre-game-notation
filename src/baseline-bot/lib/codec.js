@@ -25,7 +25,48 @@ const MAGIC_REQ_0 = 0x45; // 'E'
 const MAGIC_REQ_1 = 0x42; // 'B'
 const MAGIC_RES_0 = 0x45; // 'E'
 const MAGIC_RES_1 = 0x52; // 'R'
-const WIRE_VERSION = 0x01;
+const WIRE_VERSION_V1 = 0x01;
+const WIRE_VERSION_V2 = 0x02;
+
+function decodeCompactBidHistory(bh) {
+  return (bh || []).map((b) => {
+    const entry = {
+      seat: indexToSeat(b[0]),
+      round: b[1],
+      action: CODE_TO_BID_ACTION[b[2]],
+    };
+    if (b[3] >= 0) entry.suit = indexToSuit(b[3]);
+    if (b[2] !== 0) entry.alone = b[4] === 1;
+    return entry;
+  });
+}
+
+function decodeCompactCompletedTricks(ct) {
+  return (ct || []).map((t) => ({
+    leader: indexToSeat(t[0]),
+    winner: indexToSeat(t[1]),
+    plays: t[2].map((p) => ({ seat: indexToSeat(p[0]), card: idToCard(p[1]) })),
+  }));
+}
+
+function decodeCompactLastHand(lh) {
+  if (!Array.isArray(lh) || lh.length < 15) return null;
+  return {
+    handNumber: lh[0],
+    dealer: indexToSeat(lh[1]),
+    upcard: idToCard(lh[2]),
+    ownDiscard: lh[3] >= 0 ? idToCard(lh[3]) : null,
+    trump: lh[4] >= 0 ? indexToSuit(lh[4]) : null,
+    maker: lh[5] >= 0 ? indexToSeat(lh[5]) : null,
+    goingAlone: lh[6] === 1,
+    sittingOutSeat: lh[7] >= 0 ? indexToSeat(lh[7]) : null,
+    passedOut: lh[8] === 1,
+    tricksWon: { NS: lh[9], EW: lh[10] },
+    pointsAwarded: { NS: lh[11], EW: lh[12] },
+    bidHistory: decodeCompactBidHistory(lh[13]),
+    completedTricks: decodeCompactCompletedTricks(lh[14]),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Tier 2: Compact JSON Codec
@@ -78,7 +119,7 @@ function decodeCompactBatchRequest(payload) {
   };
 
   const requests = payload.d.map((item) => ({
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion: payload.v || PROTOCOL_VERSION,
     requestId: item.id,
     gameId: typeof item.gid === 'string' && item.gid.length > 0 ? item.gid : 'g_00000000',
     handNumber: typeof item.hn === 'number' && Number.isFinite(item.hn) ? item.hn : 1,
@@ -94,21 +135,8 @@ function decodeCompactBatchRequest(payload) {
     maker: item.mk >= 0 ? indexToSeat(item.mk) : null,
     goingAlone: item.ga === 1,
     sittingOutSeat: item.so >= 0 ? indexToSeat(item.so) : null,
-    bidHistory: (item.bh || []).map((b) => {
-      const entry = {
-        seat: indexToSeat(b[0]),
-        round: b[1],
-        action: CODE_TO_BID_ACTION[b[2]],
-      };
-      if (b[3] >= 0) entry.suit = indexToSuit(b[3]);
-      if (b[2] !== 0) entry.alone = b[4] === 1;
-      return entry;
-    }),
-    completedTricks: (item.ct || []).map((ct) => ({
-      leader: indexToSeat(ct[0]),
-      winner: indexToSeat(ct[1]),
-      plays: ct[2].map((p) => ({ seat: indexToSeat(p[0]), card: idToCard(p[1]) })),
-    })),
+    bidHistory: decodeCompactBidHistory(item.bh),
+    completedTricks: decodeCompactCompletedTricks(item.ct),
     currentTrick: {
       leader: indexToSeat(item.tr[0]),
       leadSuit: item.tr[1] >= 0 ? indexToSuit(item.tr[1]) : null,
@@ -116,6 +144,7 @@ function decodeCompactBatchRequest(payload) {
     },
     legalActions: Array.isArray(item.la) ? item.la.map(decodeCompactAction) : undefined,
     timeBudgetMs: item.tb,
+    lastHand: Array.isArray(item.lh) ? decodeCompactLastHand(item.lh) : null,
   }));
 
   return { batchId: payload.bid, rules, requests };
@@ -136,22 +165,69 @@ function isBinaryBatchRequest(buf) {
   return Buffer.isBuffer(buf) && buf.byteLength >= 8 && buf[0] === MAGIC_REQ_0 && buf[1] === MAGIC_REQ_1;
 }
 
+function decodeBidHistoryBinary(data, offsetRef, ensureBytes) {
+  ensureBytes(1);
+  const bidLen = data[offsetRef.offset++];
+  ensureBytes(bidLen);
+  const bidHistory = [];
+  for (let b = 0; b < bidLen; b++) {
+    const byte = data[offsetRef.offset++];
+    const bSeat = indexToSeat((byte >> 6) & 0x03);
+    const bRound = ((byte >> 5) & 0x01) === 1 ? 2 : 1;
+    const bActCode = (byte >> 3) & 0x03;
+    const bSuitIdx = (byte >> 1) & 0x03;
+    const bAlone = (byte & 0x01) === 1;
+    const action = CODE_TO_BID_ACTION[bActCode];
+    const entry = { seat: bSeat, round: bRound, action };
+    if (action === 'CALL_TRUMP') {
+      entry.suit = indexToSuit(bSuitIdx);
+      entry.alone = bAlone;
+    } else if (action === 'ORDER_UP') {
+      entry.alone = bAlone;
+    }
+    bidHistory.push(entry);
+  }
+  return bidHistory;
+}
+
+function decodeCompletedTricksBinary(data, offsetRef, ensureBytes) {
+  ensureBytes(1);
+  const trickLen = data[offsetRef.offset++];
+  const completedTricks = [];
+  for (let t = 0; t < trickLen; t++) {
+    ensureBytes(1);
+    const th = data[offsetRef.offset++];
+    const leader = indexToSeat((th >> 6) & 0x03);
+    const winner = indexToSeat((th >> 4) & 0x03);
+    const playCount = th & 0x0f;
+    ensureBytes(playCount);
+    const plays = [];
+    for (let p = 0; p < playCount; p++) {
+      const pb = data[offsetRef.offset++];
+      plays.push({ seat: indexToSeat((pb >> 6) & 0x03), card: idToCard(pb & 0x3f) });
+    }
+    completedTricks.push({ leader, winner, plays });
+  }
+  return completedTricks;
+}
+
 function decodeBatchBinary(data) {
   if (!data || data.byteLength < 8 || data[0] !== MAGIC_REQ_0 || data[1] !== MAGIC_REQ_1) {
     throw new Error('Invalid binary batch request header.');
   }
-  if (data[2] !== WIRE_VERSION) {
-    throw new Error(`Unsupported binary wire version: ${data[2]}`);
+  const wireVersion = data[2];
+  if (wireVersion !== WIRE_VERSION_V1 && wireVersion !== WIRE_VERSION_V2) {
+    throw new Error(`Unsupported binary wire version: ${wireVersion}`);
   }
 
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  let offset = 3;
+  const offsetRef = { offset: 3 };
 
-  const ruleFlags = data[offset++];
-  const targetScore = data[offset++];
-  const fixedHandsByte = data[offset++];
-  const count = view.getUint16(offset, false);
-  offset += 2;
+  const ruleFlags = data[offsetRef.offset++];
+  const targetScore = data[offsetRef.offset++];
+  const fixedHandsByte = data[offsetRef.offset++];
+  const count = view.getUint16(offsetRef.offset, false);
+  offsetRef.offset += 2;
 
   if (count > 1024) {
     throw new Error(`Binary batch request count (${count}) exceeds safety limit (1024).`);
@@ -167,99 +243,107 @@ function decodeBatchBinary(data) {
 
   const requests = [];
   const ensureBytes = (n) => {
-    if (offset + n > data.byteLength) {
+    if (offsetRef.offset + n > data.byteLength) {
       throw new Error('Truncated binary batch request.');
     }
   };
 
   for (let i = 0; i < count; i++) {
     ensureBytes(16); // Fixed per-decision header (15 bytes) + handLen (1 byte)
-    const reqIndex = view.getUint16(offset, false);
-    offset += 2;
+    const reqIndex = view.getUint16(offsetRef.offset, false);
+    offsetRef.offset += 2;
 
-    const gameIdUint32 = view.getUint32(offset, false);
-    offset += 4;
-    const handNumber = data[offset++];
+    const gameIdUint32 = view.getUint32(offsetRef.offset, false);
+    offsetRef.offset += 4;
+    const handNumber = data[offsetRef.offset++];
 
-    const ownDiscardByte = data[offset++];
-    const meta1 = data[offset++];
+    const ownDiscardByte = data[offsetRef.offset++];
+    const meta1 = data[offsetRef.offset++];
     const dtCode = (meta1 >> 6) & 0x03;
     const seatIdx = (meta1 >> 4) & 0x03;
     const dealerIdx = (meta1 >> 2) & 0x03;
     const goingAlone = ((meta1 >> 1) & 0x01) === 1;
     const hasTrump = (meta1 & 0x01) === 1;
 
-    const scoreNS = data[offset++];
-    const scoreEW = data[offset++];
-    const upcard = idToCard(data[offset++]);
+    const scoreNS = data[offsetRef.offset++];
+    const scoreEW = data[offsetRef.offset++];
+    const upcard = idToCard(data[offsetRef.offset++]);
 
-    const meta2 = data[offset++];
+    const meta2 = data[offsetRef.offset++];
     const trumpIdx = (meta2 >> 6) & 0x03;
     const makerIdx = (meta2 >> 3) & 0x07;
     const sittingIdx = meta2 & 0x07;
 
-    const timeBudgetMs = view.getUint16(offset, false);
-    offset += 2;
+    const timeBudgetMs = view.getUint16(offsetRef.offset, false);
+    offsetRef.offset += 2;
 
-    const handLen = data[offset++];
-    ensureBytes(handLen + 1); // hand cards + bidLen
+    const handLen = data[offsetRef.offset++];
+    ensureBytes(handLen);
     const hand = [];
     for (let h = 0; h < handLen; h++) {
-      hand.push(idToCard(data[offset++]));
+      hand.push(idToCard(data[offsetRef.offset++]));
     }
 
-    const bidLen = data[offset++];
-    ensureBytes(bidLen + 1); // bidHistory bytes + trickLen
-    const bidHistory = [];
-    for (let b = 0; b < bidLen; b++) {
-      const byte = data[offset++];
-      const bSeat = indexToSeat((byte >> 6) & 0x03);
-      const bRound = ((byte >> 5) & 0x01) === 1 ? 2 : 1;
-      const bActCode = (byte >> 3) & 0x03;
-      const bSuitIdx = (byte >> 1) & 0x03;
-      const bAlone = (byte & 0x01) === 1;
-      const action = CODE_TO_BID_ACTION[bActCode];
-      const entry = { seat: bSeat, round: bRound, action };
-      if (action === 'CALL_TRUMP') {
-        entry.suit = indexToSuit(bSuitIdx);
-        entry.alone = bAlone;
-      } else if (action === 'ORDER_UP') {
-        entry.alone = bAlone;
-      }
-      bidHistory.push(entry);
-    }
-
-    const trickLen = data[offset++];
-    const completedTricks = [];
-    for (let t = 0; t < trickLen; t++) {
-      ensureBytes(1);
-      const th = data[offset++];
-      const leader = indexToSeat((th >> 6) & 0x03);
-      const winner = indexToSeat((th >> 4) & 0x03);
-      const playCount = th & 0x0f;
-      ensureBytes(playCount);
-      const plays = [];
-      for (let p = 0; p < playCount; p++) {
-        const pb = data[offset++];
-        plays.push({ seat: indexToSeat((pb >> 6) & 0x03), card: idToCard(pb & 0x3f) });
-      }
-      completedTricks.push({ leader, winner, plays });
-    }
+    const bidHistory = decodeBidHistoryBinary(data, offsetRef, ensureBytes);
+    const completedTricks = decodeCompletedTricksBinary(data, offsetRef, ensureBytes);
 
     ensureBytes(1);
-    const curHdr = data[offset++];
+    const curHdr = data[offsetRef.offset++];
     const curLeader = indexToSeat((curHdr >> 6) & 0x03);
     const curLeadSuitCode = (curHdr >> 3) & 0x07;
     const curPlayCount = curHdr & 0x07;
     ensureBytes(curPlayCount);
     const curPlays = [];
     for (let p = 0; p < curPlayCount; p++) {
-      const pb = data[offset++];
+      const pb = data[offsetRef.offset++];
       curPlays.push({ seat: indexToSeat((pb >> 6) & 0x03), card: idToCard(pb & 0x3f) });
     }
 
+    // Protocol v1.1 (EB v2): optional lastHand block
+    let lastHand = null;
+    if (wireVersion >= WIRE_VERSION_V2) {
+      ensureBytes(1);
+      const hasLastHand = data[offsetRef.offset++];
+      if (hasLastHand === 0x01) {
+        ensureBytes(7);
+        const lhHandNumber = data[offsetRef.offset++];
+        const lhMeta1 = data[offsetRef.offset++];
+        const lhDealerIdx = (lhMeta1 >> 6) & 0x03;
+        const lhGoingAlone = ((lhMeta1 >> 5) & 0x01) === 1;
+        const lhHasTrump = ((lhMeta1 >> 4) & 0x01) === 1;
+        const lhPassedOut = ((lhMeta1 >> 3) & 0x01) === 1;
+        const lhUpcard = idToCard(data[offsetRef.offset++]);
+        const lhOwnDiscardByte = data[offsetRef.offset++];
+        const lhMeta2 = data[offsetRef.offset++];
+        const lhTrumpIdx = (lhMeta2 >> 6) & 0x03;
+        const lhMakerIdx = (lhMeta2 >> 3) & 0x07;
+        const lhSittingIdx = lhMeta2 & 0x07;
+        const lhTricksWon = data[offsetRef.offset++];
+        const lhPointsAwarded = data[offsetRef.offset++];
+
+        const lhBidHistory = decodeBidHistoryBinary(data, offsetRef, ensureBytes);
+        const lhCompletedTricks = decodeCompletedTricksBinary(data, offsetRef, ensureBytes);
+
+        lastHand = {
+          handNumber: lhHandNumber > 0 ? lhHandNumber : 1,
+          dealer: indexToSeat(lhDealerIdx),
+          upcard: lhUpcard,
+          ownDiscard: lhOwnDiscardByte < 24 ? idToCard(lhOwnDiscardByte) : null,
+          trump: lhHasTrump ? indexToSuit(lhTrumpIdx) : null,
+          maker: lhMakerIdx < 4 ? indexToSeat(lhMakerIdx) : null,
+          goingAlone: lhGoingAlone,
+          sittingOutSeat: lhSittingIdx < 4 ? indexToSeat(lhSittingIdx) : null,
+          passedOut: lhPassedOut,
+          tricksWon: { NS: (lhTricksWon >> 4) & 0x0f, EW: lhTricksWon & 0x0f },
+          pointsAwarded: { NS: (lhPointsAwarded >> 4) & 0x0f, EW: lhPointsAwarded & 0x0f },
+          bidHistory: lhBidHistory,
+          completedTricks: lhCompletedTricks,
+        };
+      }
+    }
+
     requests.push({
-      protocolVersion: PROTOCOL_VERSION,
+      protocolVersion: wireVersion >= WIRE_VERSION_V2 ? '1.1' : '1.0',
       requestId: String(reqIndex),
       reqIndex,
       gameId: `g_${(gameIdUint32 >>> 0).toString(16).padStart(8, '0')}`,
@@ -284,17 +368,18 @@ function decodeBatchBinary(data) {
         plays: curPlays,
       },
       timeBudgetMs,
+      lastHand,
     });
   }
 
-  return { rules, requests };
+  return { rules, requests, wireVersion };
 }
 
 function encodeBatchResponseBinary(entries) {
   const buf = Buffer.alloc(6 + entries.length * 4);
   buf[0] = MAGIC_RES_0;
   buf[1] = MAGIC_RES_1;
-  buf[2] = WIRE_VERSION;
+  buf[2] = WIRE_VERSION_V1;
   buf[3] = 0;
   buf.writeUInt16BE(entries.length, 4);
 

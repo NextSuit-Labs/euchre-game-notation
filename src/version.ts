@@ -24,7 +24,7 @@ export const SCHEMA_VERSION = "1.6";
 /**
  * Current npm package version for CLI/library releases.
  */
-export const PACKAGE_VERSION = "1.6.7";
+export const PACKAGE_VERSION = "1.6.9";
 
 /**
  * Backward-compatible alias used across existing code/tests.

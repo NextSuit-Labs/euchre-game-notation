@@ -28,7 +28,7 @@ const {
   encodeCompactBatchResponse,
   isBinaryBatchRequest,
 } = require('./lib/codec');
-const { chooseAction } = require('./lib/strategy');
+const { chooseAction, defaultReadTracker } = require('./lib/strategy');
 
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024; // 2 MB wire cap
 const MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024; // 4 MB gzip-bomb cap
@@ -179,7 +179,7 @@ function normalizeRoutePath(rawUrl, basePath) {
   }
 
   // Resilient suffix matching for /v1/* even if mounted under a prefix without BASE_PATH
-  for (const route of ['/v1/health', '/v1/decide', '/v1/decide-batch', '/v1/tournament-start']) {
+  for (const route of ['/v1/health', '/v1/decide', '/v1/decide-batch', '/v1/tournament-start', '/v1/game-end']) {
     if (pathname === route || pathname.endsWith(route)) {
       return route;
     }
@@ -216,6 +216,10 @@ function createBotServer(options = {}) {
     : (process.env.BASE_PATH || '');
   const decideFn = typeof options.decideFn === 'function' ? options.decideFn : chooseAction;
   const decideBatchFn = typeof options.decideBatchFn === 'function' ? options.decideBatchFn : null;
+  const onGameEnd = typeof options.onGameEnd === 'function'
+    ? options.onGameEnd
+    : (event) => defaultReadTracker.observeGameEnd(event);
+  const protocolVersion = options.protocolVersion || PROTOCOL_VERSION;
 
   function buildDecideContext(req) {
     const raw = Number(req.headers['x-arena-timeout-ms']);
@@ -224,9 +228,9 @@ function createBotServer(options = {}) {
     };
   }
 
-  async function invokeDecide(decisionReq, context) {
+  async function runHandler(fn) {
     try {
-      return await decideFn(decisionReq, context);
+      return await fn();
     } catch (err) {
       const wrapped = err instanceof Error ? err : new Error(String(err));
       if (!Number.isInteger(wrapped.statusCode)) {
@@ -236,18 +240,13 @@ function createBotServer(options = {}) {
     }
   }
 
+  async function invokeDecide(decisionReq, context) {
+    return runHandler(() => decideFn(decisionReq, context));
+  }
+
   async function invokeDecideBatch(requests, context) {
     if (decideBatchFn) {
-      let actions;
-      try {
-        actions = await decideBatchFn(requests, context);
-      } catch (err) {
-        const wrapped = err instanceof Error ? err : new Error(String(err));
-        if (!Number.isInteger(wrapped.statusCode)) {
-          wrapped.statusCode = 500;
-        }
-        throw wrapped;
-      }
+      const actions = await runHandler(() => decideBatchFn(requests, context));
       if (!Array.isArray(actions) || actions.length !== requests.length) {
         const err = new Error(
           `decideBatchFn must return an array of length ${requests.length} (got ${Array.isArray(actions) ? actions.length : typeof actions}).`
@@ -278,6 +277,12 @@ function createBotServer(options = {}) {
     encodings: ['binary', 'compact-json', 'json'],
     compression: ['gzip', 'none'],
     omitLegalActions: true,
+    ...(protocolVersion === '1.1'
+      ? {
+          lastHandSummary: options.lastHandSummary !== undefined ? Boolean(options.lastHandSummary) : true,
+          gameEndCallback: options.gameEndCallback !== undefined ? Boolean(options.gameEndCallback) : true,
+        }
+      : {}),
   };
 
   // Tracks active tournament budget from POST /v1/tournament-start
@@ -318,7 +323,7 @@ function createBotServer(options = {}) {
         return sendJson(req, res, 200, {
           status: 'ok',
           service: 'Euchre Bot Arena Example Server',
-          protocolVersion: PROTOCOL_VERSION,
+          protocolVersion,
           bot: botMeta,
           authConfigured: Boolean(hmacSecret),
           enforceTournamentBudget,
@@ -328,15 +333,16 @@ function createBotServer(options = {}) {
             'POST /v1/tournament-start',
             'POST /v1/decide',
             'POST /v1/decide-batch',
+            'POST /v1/game-end',
           ],
         });
       }
 
-      // Protocol v1.0 Health & Capability Negotiation
+      // Protocol v1.0 / v1.1 Health & Capability Negotiation
       if (method === 'GET' && route === '/v1/health') {
         return sendJson(req, res, 200, {
           status: 'ok',
-          protocolVersion: PROTOCOL_VERSION,
+          protocolVersion,
           bot: botMeta,
           capabilities,
         });
@@ -345,7 +351,10 @@ function createBotServer(options = {}) {
       // All POST /v1/* endpoints require raw wire body + HMAC authentication
       if (
         method === 'POST' &&
-        (route === '/v1/decide' || route === '/v1/decide-batch' || route === '/v1/tournament-start')
+        (route === '/v1/decide' ||
+          route === '/v1/decide-batch' ||
+          route === '/v1/tournament-start' ||
+          route === '/v1/game-end')
       ) {
         const rawBody = await readRawBody(req);
 
@@ -392,6 +401,13 @@ function createBotServer(options = {}) {
             expectedMaxDecisions: activeRun.expectedMaxDecisions,
             expiresAt: activeRun.expiresAt,
           });
+        }
+
+        // 1b. Optional Protocol v1.1 game-end callback (delivers final hand summary)
+        if (route === '/v1/game-end') {
+          const eventPayload = JSON.parse(decodedBody.toString('utf8'));
+          await runHandler(() => onGameEnd(eventPayload));
+          return sendJson(req, res, 200, { ok: true });
         }
 
         // 2. Single decision endpoint (Standard JSON)

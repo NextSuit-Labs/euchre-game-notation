@@ -1,6 +1,6 @@
 # Euchre Bot Arena — Self-Contained Example Bot Server
 
-A **zero-dependency**, self-contained Node.js example bot server implementing **Euchre Bot Arena Protocol v1.0** for the [International Euchre Bot Competition](https://nextsuit.org/bots).
+A **zero-dependency**, self-contained Node.js example bot server implementing **Euchre Bot Arena Protocol v1.1** (100% backwards-compatible with v1.0) for the [International Euchre Bot Competition](https://nextsuit.org/bots).
 
 Designed to be:
 - A ready-to-use starter template in the **`euchre-game-notation`** repository — copy this folder to start building your own Euchre Bot Arena engine.
@@ -181,8 +181,9 @@ Regardless of wire encoding (Standard JSON, Compact JSON, or Binary `EB`/`ER`), 
 | `GET /` | Public | Safe status summary (never exposes `ARENA_HMAC_SECRET`). |
 | `GET /v1/health` | Public | Returns `BotHealthResponse` with negotiated capabilities (`binary`, `compact-json`, `json`, `gzip`, `maxBatchSize: 256`). |
 | `POST /v1/tournament-start` | HMAC | Receives `{ runId, format, totalGamesForBot, expectedMaxDecisions, expiresAt, seedCommitment }` before a run starts. |
-| `POST /v1/decide` | HMAC | Single decision (Standard JSON, optional gzip). |
-| `POST /v1/decide-batch` | HMAC | Batched decisions in Binary (`EB`/`ER`), Compact JSON, or Standard JSON (optional gzip). |
+| `POST /v1/decide` | HMAC | Single decision (Standard JSON, optional gzip, includes v1.1 `lastHand`). |
+| `POST /v1/decide-batch` | HMAC | Batched decisions in Binary (`EB` v1/v2 → `ER` v1), Compact JSON (with v1.1 `lh`), or Standard JSON. |
+| `POST /v1/game-end` | HMAC | Protocol v1.1 final-hand callback (`GAME_END` event) for updating per-game trackers. |
 
 ---
 

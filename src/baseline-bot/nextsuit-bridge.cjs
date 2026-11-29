@@ -501,6 +501,21 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
         };
       }
 
+      if (op === 'game_end') {
+        const body = Buffer.from(JSON.stringify(payload || {}), 'utf8');
+        const res = await requestLocal({
+          method: 'POST',
+          routePath: '/v1/game-end',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body,
+          timeoutMs,
+        });
+        return {
+          statusCode: res.statusCode,
+          payload: safeParseJson(res.body),
+        };
+      }
+
       if (op === 'decide') {
         const body = Buffer.from(JSON.stringify(payload || {}), 'utf8');
         const res = await requestLocal({
