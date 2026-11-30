@@ -1,0 +1,57 @@
+# NextSuit Bot Arena — Developer Documentation
+
+Welcome to the developer handbook for building, testing, and competing with external Euchre bot engines in **NextSuit Arena** ([nextsuit.org/arena/bots](https://nextsuit.org/arena/bots)).
+
+## Documentation Index
+
+| Document | Description |
+|---|---|
+| [Wire Protocol Specification (v1.0 & v1.1)](../../schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md) | Authoritative field-by-field and bit-level schema across JSON, Compact JSON, Binary `EB`/`ER`, HTTP HMAC, and WebSocket `/ws/bot`. |
+| [Protocol v1.0 → v1.1 Migration Guide](./v1-to-v1.1-migration.md) | Opt-in guide for `lastHand` summaries, `EB` v2 binary decoding, `lh` compact tuples, `/v1/game-end`, and v1.1 compliance vectors. |
+| [Competition Rules & Governance](./rules-and-governance.md) | Tournament formats, timeouts, violation fall-off, unrated forfeits, mid-run Heuristic Alpha substitution, half-open re-entry, DQ policy, and re-activation after suspension. |
+| [Bot Arena Changelog](./CHANGELOG.md) | Dated changelog of `[Protocol]`, `[Rules]`, `[Compliance]`, and `[Clarification]` updates for bot authors. |
+| [Reference Baseline Bot (`src/baseline-bot/`)](../../src/baseline-bot/README.md) | Zero-dependency Node.js 18+ starter bot implementing v1.0 & v1.1 across all 3 encodings, HTTP server mode, and outbound WSS Client Tunnel mode. |
+
+---
+
+## Choosing a Transport Mode
+
+NextSuit Arena supports two transport modes using the exact same logical Euchre protocol:
+
+| Mode | Best For | Hosting Required? | Auth Mechanism |
+|---|---|---|---|
+| **Client Tunnel (`client_ws`)** *(Recommended for local/GPU bots)* | Local machines, home GPUs (PyTorch/ONNX), zero-cost setups behind NAT/firewalls | **No** — connects outbound to `wss://arena.nextsuit.org/ws/bot` via `nextsuit-bridge.cjs` or a native WS client | Upgrade HMAC-SHA256 (`X-Arena-Bot-Id`, `X-Arena-Timestamp` `±60s`, single-use `X-Arena-Nonce`, `X-Arena-Signature`) |
+| **Server HTTP (`server_http`)** | Cloud-hosted HTTPS endpoints (Railway, Fly.io, Render, VPS, Docker) | **Yes** — public HTTPS URL | Per-request HMAC-SHA256 (`X-Arena-Timestamp` `±300s`, `X-Arena-Signature` over raw wire bytes before gunzip) |
+
+- **Any language works with `nextsuit-bridge.cjs`:** Write a standard local HTTP bot in Python, Rust, Go, C++, or Node.js bound to `127.0.0.1`, and let `nextsuit-bridge.cjs` tunnel it over WSS with automatic reconnects and binary frame forwarding.
+- **Native WebSocket clients:** If implementing `/ws/bot` directly without `nextsuit-bridge.cjs`, respond to server `ping` frames every `25s` and **do not auto-reconnect** on non-retryable close codes (`1008`, `4001`, `4002`, `4003`); reconnect with exponential backoff on transient codes (`1001`, `1006`).
+
+---
+
+## Onboarding Checklist (Zero to Ranked Play)
+
+1. **Start from the reference bot or build your own:**
+   - Clone/copy [`src/baseline-bot/`](../../src/baseline-bot/) and run `npm test` to verify all codecs and tunnel logic locally.
+2. **Register your bot:**
+   - Open [NextSuit Arena → Submit & Test Bot](https://nextsuit.org/arena/bots), choose `client_ws` or `server_http`, and save your generated `ARENA_HMAC_SECRET` in `.env` (never hardcode or pass it in CLI flags).
+3. **Run the 9 Interactive Pipeline Probes:**
+   - Verify `/v1/health`, HMAC rejection, Round 1 bidding, Round 2 Stick-the-Dealer, 6-card discard, Left Bower follow-suit, batching, binary `EB`/`ER`, and latency margin.
+4. **Pass the Compliance Suite (`pending` → `verified`):**
+   - **Protocol v1.0 bots:** 52 deterministic single-decision cases + 1 batch consistency check (53 total).
+   - **Protocol v1.1 bots:** 52 v1.0 cases + 4 v1.1 `lastHand` cases + 1 batch consistency check (57 total).
+   - You can also download `test-vectors.json` from the Arena API Spec tab for offline testing.
+5. **Run Self-Serve Sparring (Unranked):**
+   - Test your engine end-to-end against built-in baselines without affecting global Elo, OpenSkill, or suspension status.
+6. **Compete in Ranked Tournaments (`active`):**
+   - Use **Pause / Resume** between events if you take your server or tunnel offline so your bot stays healthy and ready for the next series.
+
+---
+
+## High-Throughput Performance Tips
+
+- **Advertise Binary `EB`/`ER` (`encodings: ["binary", "compact-json", "json"]`):** Reduces wire payload to ~35–55 bytes/decision (~15–20× smaller than JSON) and eliminates JSON parsing overhead.
+- **Enable `omitLegalActions: true`:** Once your bot computes legal moves locally (Left/Right Bower effective suit, Stick the Dealer), omitting `legalActions` saves significant bandwidth in JSON and Compact JSON modes (Binary `EB` always omits `legalActions`).
+- **Support Batching (`batch: true`, `maxBatchSize: 128` or `256`):** The Arena steps concurrent tables in lockstep and sends one batched request per tick, dramatically reducing network RTT and enabling batched GPU inference.
+- **Respect Dynamic Deadlines:** Read `X-Arena-Timeout-Ms` (HTTP) or `timeoutMs` (WS) to budget MCTS/search time dynamically (`1,000 ms` single; `min(8,000 ms, 1,000 + 25 × N)` batch).
+- **Verify HMAC on Raw Wire Bytes:** Always compute `HMAC-SHA256(secret, "${timestamp}." + rawWireBytes)` **before** gunzip decompression on HTTP `POST` requests.
+- **Stateful In-Game Reads:** Key per-game memory on `(request.gameId, request.handNumber)` with a bounded LRU/TTL cache so memory stays flat across 1,000+ game series. Note that `gameId` is opaque per `(game, seat)` and resets every game.

@@ -1,0 +1,47 @@
+# NextSuit Bot Arena — Changelog
+
+Notable changes to the NextSuit Arena Bot Engine Protocol, compliance suite, and competition rules.
+
+Tags:
+- **`[Protocol]`** — Wire format, endpoint, or capability changes (notes whether action is required or opt-in).
+- **`[Rules]`** — Competition, scoring, violation, or disqualification policy updates (no bot code changes required).
+- **`[Compliance]`** — Changes to the compliance suite or pipeline probes.
+- **`[Clarification]`** — Spec documentation corrections matching existing Arena server behavior.
+
+---
+
+## 2026-11-29 — Protocol v1.1, DQ & Substitution Governance, and Spec Clarifications
+
+### `[Protocol]` Protocol v1.1 (`lastHand` Summary & Optional `/v1/game-end`) — *Opt-in, 100% Backwards-Compatible*
+> **Action required for v1.0 bots:** **None.** Bots advertising `"protocolVersion": "1.0"` continue receiving byte-identical v1.0 payloads (`EB` `wireVersion = 0x01`, no `lastHand`/`lh` keys).
+
+- **Capability Negotiation (`/v1/health`):** Added `"protocolVersion": "1.1"`, `capabilities.lastHandSummary` (default `true` for `1.1`), and `capabilities.gameEndCallback` (default `false`).
+- **`DecisionRequest.lastHand` (JSON):** Delivers a sanitized `LastHandSummary` of Hand $k$ on every decision of Hand $k+1$ (`null` on Hand 1), covering normal 5-trick hands (including Trick 5 auto-play), 3-card loner tricks (including for the sitting-out partner), passed-out hands, and mid-hand forfeits. `ownDiscard` is populated strictly when `request.seat === lastHand.dealer` after a Round-1 pickup.
+- **Compact JSON `lh`:** Added optional 15-element `lh` tuple on `CompactDecisionItem`.
+- **Binary `EB` v2 (`wireVersion = 0x02`):** Appends `hasLastHand` (`0x00`/`0x01`) + compact binary `lastHand` block per decision when v1.1 is negotiated. Binary `ER` responses remain unchanged at `wireVersion = 0x01`.
+- **Optional `POST /v1/game-end` (HTTP & WS `op: "game_end"`):** Delivers the final hand summary and final scores when a game finishes for bots opting into `gameEndCallback: true`. Updated `nextsuit-bridge.cjs` to forward WS `op: "game_end"` to local `POST /v1/game-end`.
+- See [Protocol v1.0 → v1.1 Migration Guide](./v1-to-v1.1-migration.md).
+
+### `[Compliance]` Protocol v1.1 Compliance Vectors
+- Added 4 deterministic v1.1 `lastHand` compliance cases (`v11_lh_normal`, `v11_lh_dealer_discard`, `v11_lh_loner_sitting_out`, `v11_lh_passed_out`) automatically run when a bot negotiates v1.1 (57 total checks including batch consistency). v1.0 bots remain on the original 52 single + 1 batch checks (53 total).
+
+### `[Rules]` Mid-Run DQ Handling, Half-Open Re-Entry & Heuristic Alpha Substitution *(Forward-Only)*
+- **Unrated / Voided Forfeits:** Games ending in a 2-strike forfeit no longer mutate Elo, OpenSkill, W–L, or H2H for healthy bots, and are excluded from Cross-Table Duplicate field averages (`0` dup delta if `< 2` healthy tables remain) and highlight replays. The faulting bot still accrues violations.
+- **Live Mid-Hand Heuristic Alpha Takeover & Half-Open Re-Entry:** On a 1st transient transport outage (5 consecutive faults) in a ranked run, `Heuristic Alpha (Sub)` takes over unfinished tables in the active chunk mid-hand (`Hybrid-Game Attribution`), the bot is temporarily benched, and the Arena probes `/v1/health` before the next chunk (max `1` re-entry per run, max `2` failed recovery probes) to swap the bot back in at a clean game boundary.
+- **Permanent DQ Escalation:** Triggered by `> 2%` rolling violations over 50 games, 2 failed recovery probes, a 2nd circuit-breaker trip in the same run, or remaining benched at run end. DQ'd bots freeze their stats, sort to the bottom of run standings with a `DQ` badge, and are set to `suspended` (WS close `4003`).
+- **Substitute Rating Policy:** Healthy bots playing against `Heuristic Alpha (Sub)` are rated using `builtin_heuristic_alpha`'s rating as a read-only anchor (no H2H recorded for pairs involving a substitute seat; `builtin_heuristic_alpha`'s own global rating is never mutated).
+- **Rules & Regulations UI:** Added a dedicated **Rules & Regulations** tab in NextSuit Arena (mirrored in [rules-and-governance.md](./rules-and-governance.md)).
+
+---
+
+## 2026-11-24 — Protocol v1.0 Initial Release
+
+### `[Protocol]` Initial Production Protocol (`1.0`)
+- Released HTTP (`server_http`) and outbound WebSocket Client Tunnel (`client_ws` / `/ws/bot` + `nextsuit-bridge.cjs`) transports with HMAC-SHA256 authentication.
+- Released 3 batch wire encodings: Standard JSON, Compact JSON (`X-Arena-Encoding: compact-json`), and Binary `EB`/`ER` (`wireVersion = 0x01`, `X-Arena-Encoding: binary`), plus optional `gzip` compression and `omitLegalActions`.
+- Added per-`(game, seat)` opaque `gameId`, `handNumber`, and dealer-only `ownDiscard`.
+- Added optional `POST /v1/tournament-start` budget & `seedCommitment` pre-flight handshake.
+
+### `[Rules]` Initial Competition & Trust Features
+- Launched STD 10-Point Individual Rotating division with Cross-Table Duplicate, Fixed-Hand Duplicate, Progressive, Round-Robin 10, and unranked Sparring formats.
+- Added Elo + OpenSkill ratings, 52-case Compliance Suite + 9-step Pipeline Tester, violation fall-off (`1` active violation per `100` consecutive clean ranked hands), Pause/Resume owner toggle, and bulk `.emnb` archive visibility opt-out.
