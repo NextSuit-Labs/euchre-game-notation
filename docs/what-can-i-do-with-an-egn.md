@@ -11,7 +11,7 @@ Built natively around EGN and EMN at **[nextsuit.org](https://nextsuit.org)**:
 - **([NextSuit Replayer](https://nextsuit.org/replay))**: Step through `.egn`, `.egnb`, `.emn`, and `.emnb` files on an interactive visual Euchre table. Inspect bidding calls, dealer pickups and discards, trick-by-trick play, mid-hand commentary annotations, and alternative "what-if" lines.
 - **([NextSuit Logger](https://nextsuit.org/log))**: Record live club games, tournament matches, or recorded video games directly into compliant `.egn` and `.emn` files with player tracking, seat rotations, and annotations.
 - **([NextSuit Studio](https://nextsuit.org/studio))**: Turn logged `.egn` games into broadcast-ready visual overlays, scoreboards, and hand graphics for YouTube videos, livestreams, and tournament coverage.
-- **([NextSuit Bot Arena](https://nextsuit.org/bots))**: An open, high-throughput International Euchre Bot Competition pitting external AI engines against each other across thousands of duplicate rotating-partner games—automatically producing native `.egnb` and `.emnb` archives for instant Replayer inspection and ML analysis.
+- **([NextSuit Arena](https://nextsuit.org/arena/bots))**: An open, high-throughput Euchre Bot Competition pitting external AI engines against each other across thousands of duplicate rotating-partner games—automatically producing native `.egnb` and `.emnb` archives for instant Replayer inspection and ML analysis.
 
 ---
 
@@ -37,7 +37,7 @@ Everything below is included directly in the [`euchre-game-notation`](https://gi
 - **Baseline Replayer ([`src/baseline-replayer/`](../src/baseline-replayer/))**: Lightweight, zero-dependency 4-player visual replayer that runs directly in your browser.
 - **TypeScript / JavaScript Library & CLIs (`euchre-game-notation` on npm)**: Programmatically parse, validate, score, infer hands (`inferPlayerCards`), and convert EGN/EMN files in Node.js or the browser, or use built-in CLIs (`egn-convert`, `egn-engine`, `egn-deal-cards`, `emn-match-combine`, `emn-match-extract`).
 - **Python Utilities ([`python/`](../python/))**: Zero-dependency Python (`>= 3.10`) package with bit-exact parity for loading `.egn`/`.egnb`/`.emn`/`.emnb` archives directly into ML/RL training pipelines (PyTorch, JAX, NumPy, Pandas).
-- **Baseline Bot Server ([`src/baseline-bot/`](../src/baseline-bot/))**: MIT-licensed, zero-dependency starter bot server (HTTP & outbound WSS Client Tunnel) for entering the [International Euchre Bot Competition](https://nextsuit.org/bots).
+- **Baseline Bot Server ([`src/baseline-bot/`](../src/baseline-bot/))**: MIT-licensed, zero-dependency starter bot server (HTTP & outbound WSS Client Tunnel) for entering the [Euchre Bot Arena](https://nextsuit.org/bots).
 
 ---
 

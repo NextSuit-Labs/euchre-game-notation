@@ -1,7 +1,7 @@
 {
   "name": "euchre-bot-arena-example-server",
   "version": "1.0.0",
-  "description": "Self-contained, zero-dependency Node.js example bot server for the International Euchre Bot Competition (Protocol v1.0).",
+  "description": "Self-contained, zero-dependency Node.js example bot server for the Euchre Bot Arena (Protocol v1.1).",
   "main": "server.js",
   "types": "types.d.ts",
   "type": "commonjs",
