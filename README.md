@@ -4,6 +4,8 @@
 
 Inspired by Chess PGN (Portable Game Notation), EGN provides a highly optimized, structured canvas to record the details of a Euchre game.
 
+👉 **Curious where you can create, replay, or use `.egn` files today?** See **[What Can I Do With an EGN?](docs/what-can-i-do-with-an-egn.md)** for the full list of supported apps (NextSuit Replayer/Logger/Studio/Bot Arena, Euchre U, Trickster Cards, and open-source developer tools).
+
 ---
 
 ## 🃏 What is Euchre?
