@@ -8,10 +8,10 @@
 
 Built natively around EGN and EMN at **[nextsuit.org](https://nextsuit.org)**:
 
-- **NextSuit Replayer**: Step through `.egn`, `.egnb`, `.emn`, and `.emnb` files on an interactive visual Euchre table. Inspect bidding calls, dealer pickups and discards, trick-by-trick play, mid-hand commentary annotations, and alternative "what-if" lines.
-- **NextSuit Logger**: Record live club games, tournament matches, or recorded video games directly into compliant `.egn` and `.emn` files with player tracking, seat rotations, and annotations.
-- **NextSuit Studio**: Turn logged `.egn` games into broadcast-ready visual overlays, scoreboards, and hand graphics for YouTube videos, livestreams, and tournament coverage.
-- **NextSuit Bot Arena ([nextsuit.org/bots](https://nextsuit.org/bots))**: An open, high-throughput International Euchre Bot Competition pitting external AI engines against each other across thousands of duplicate rotating-partner games—automatically producing native `.egnb` and `.emnb` archives for instant Replayer inspection and ML analysis.
+- **([NextSuit Replayer](https://nextsuit.org/replay))**: Step through `.egn`, `.egnb`, `.emn`, and `.emnb` files on an interactive visual Euchre table. Inspect bidding calls, dealer pickups and discards, trick-by-trick play, mid-hand commentary annotations, and alternative "what-if" lines.
+- **([NextSuit Logger](https://nextsuit.org/log))**: Record live club games, tournament matches, or recorded video games directly into compliant `.egn` and `.emn` files with player tracking, seat rotations, and annotations.
+- **([NextSuit Studio](https://nextsuit.org/studio))**: Turn logged `.egn` games into broadcast-ready visual overlays, scoreboards, and hand graphics for YouTube videos, livestreams, and tournament coverage.
+- **([NextSuit Bot Arena](https://nextsuit.org/bots))**: An open, high-throughput International Euchre Bot Competition pitting external AI engines against each other across thousands of duplicate rotating-partner games—automatically producing native `.egnb` and `.emnb` archives for instant Replayer inspection and ML analysis.
 
 ---
 
@@ -33,7 +33,7 @@ Trickster Cards features nine favorite card games and connects players from arou
 
 Everything below is included directly in the [`euchre-game-notation`](https://github.com/NextSuit-Labs/euchre-game-notation) repository:
 
-- **EGN & EMN Developer Workbench ([`src/workbench/`](../src/workbench/))**: Zero-dependency browser utility to validate schemas and gameplay legality (detecting reneges, duplicate cards, and illegal bids), convert between `.egn`/`.egnb` and `.emn`/`.emnb`, bitpack deals, infer starting hands, compute canonical SHA-256 hashes, and combine or extract match series.
+- **EGN & EMN Developer Workbench ([`EGN & EMN Developer Workbench`](../src/workbench/))**: Zero-dependency browser utility to validate schemas and gameplay legality (detecting reneges, duplicate cards, and illegal bids), convert between `.egn`/`.egnb` and `.emn`/`.emnb`, bitpack deals, infer starting hands, compute canonical SHA-256 hashes, and combine or extract match series.
 - **Baseline Replayer ([`src/baseline-replayer/`](../src/baseline-replayer/))**: Lightweight, zero-dependency 4-player visual replayer that runs directly in your browser.
 - **TypeScript / JavaScript Library & CLIs (`euchre-game-notation` on npm)**: Programmatically parse, validate, score, infer hands (`inferPlayerCards`), and convert EGN/EMN files in Node.js or the browser, or use built-in CLIs (`egn-convert`, `egn-engine`, `egn-deal-cards`, `emn-match-combine`, `emn-match-extract`).
 - **Python Utilities ([`python/`](../python/))**: Zero-dependency Python (`>= 3.10`) package with bit-exact parity for loading `.egn`/`.egnb`/`.emn`/`.emnb` archives directly into ML/RL training pipelines (PyTorch, JAX, NumPy, Pandas).
