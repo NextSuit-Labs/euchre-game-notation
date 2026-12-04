@@ -20,6 +20,8 @@ Every `POST` request is signed with your bot's `ARENA_HMAC_SECRET`:
   HMAC-SHA256(key = ARENA_HMAC_SECRET, message = `${timestamp}.${rawRequestBodyBytes}`)
   ```
   *(Note: compute over the exact raw wire bytes **before** gunzip decompression!)*
+- **`X-Arena-Timeout-Ms`**: Hard deadline in milliseconds for `/v1/decide`, `/v1/decide-batch`, and `/v1/game-end`.
+- **`X-Arena-Run-Id`** *(optional)*: Active tournament run ID (`run_...`), sent on `/v1/tournament-start`, `/v1/decide`, `/v1/decide-batch` (across JSON, Compact JSON, and Binary), and `/v1/game-end` during tournament runs so bots can correlate decisions back to `TOURNAMENT_START` (including across concurrent runs/divisions). Omitted on standalone compliance probes.
 
 ### 1.2 WebSocket (`connectionMode: "client_ws"`)
 Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via `nextsuit-bridge.cjs`).
@@ -38,9 +40,11 @@ Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via
     "op": "health | tournament_start | decide | decide_batch | game_end (v1.1)",
     "encoding": "json | compact-json",
     "timeoutMs": 1000,
+    "runId": "run_abc123",
     "payload": { ... }
   }
   ```
+  *(Optional `runId` is included on `tournament_start`, `decide`, `decide_batch`, and `game_end` during tournament runs and forwarded by `nextsuit-bridge.cjs` as `X-Arena-Run-Id`. Binary `decide_batch` frames remain unchanged.)*
 - **JSON Text Frame (Bot → Arena):**
   ```json
   {
@@ -113,17 +117,25 @@ Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via
 - Arena selects the highest-priority mutually supported encoding (`binary` > `compact-json` > `json`) and compression (`gzip` > `none` for HTTP payloads `> 256 B`, across JSON, compact-json, and binary `EB`; WebSocket frames are always uncompressed).
 
 ### 3.2 `POST /v1/tournament-start` (Optional Pre-Flight Handshake)
-Sent before a tournament starts. Bots that do not implement it may return `404` (Arena proceeds normally). Return `200` (`{ "accepted": true }`) to accept, or `403` / `503` to decline.
+Sent before a tournament starts. Bots that do not implement it may return `404` (Arena proceeds normally). Return `200` (`{ "accepted": true }`) to accept, or `403` / `503` to decline. Subsequent `/v1/decide`, `/v1/decide-batch`, and `/v1/game-end` calls carry the matching `X-Arena-Run-Id` HTTP header (and `runId` on WS JSON frames).
 
 ```json
 {
   "protocolVersion": "1.0",
   "event": "TOURNAMENT_START",
   "runId": "run_abc123",
-  "runName": "Fixed-Hand Cross-Table Duplicate (8 Hands × 20 Pods)",
+  "runName": "Fixed-Hand Cross-Table Duplicate (8 Hands · 24 Games/Entrant)",
   "format": "FIXED_HAND_DUPLICATE_PODS",
-  "totalGamesForBot": 40,
-  "expectedMaxDecisions": 2800,
+  "division": "std_10_individual",
+  "rules": {
+    "targetScore": 10,
+    "fixedHands": 8,
+    "stickTheDealer": true,
+    "canadianLoner": false,
+    "defendAlone": false
+  },
+  "totalGamesForBot": 24,
+  "expectedMaxDecisions": 1536,
   "expiresAt": "2026-11-29T20:15:00.000Z",
   "seedCommitment": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
@@ -228,9 +240,10 @@ Sent before a tournament starts. Bots that do not implement it may return `404` 
 *(Note: **Trick 5**—the final card in every active hand—is auto-played by the Arena without querying bots; **Tricks 1–4** are always queried, even for single-card forced follows, to avoid timing side-channels.)*
 
 ### 3.4 `POST /v1/decide-batch` — Tier 1 (Standard JSON)
-Header: `X-Arena-Encoding: json` (optional `Content-Encoding: gzip`).
+Header: `X-Arena-Encoding: json` (optional `Content-Encoding: gzip`, `X-Arena-Run-Id`).
 - **Request:** `{ protocolVersion: "1.0", batchId: string, rules: EuchreRules, decisions: Array<Omit<DecisionRequest, 'protocolVersion' | 'rules'>> }`
 - **Response:** `{ batchId: string, responses: DecisionResponse[] }`
+- *(Note: Batch request order is CSPRNG-shuffled per tick to prevent table/round index correlation; responses are always matched by `requestId` or binary `reqIndex`, never array position.)*
 
 ### 3.5 `POST /v1/decide-batch` — Tier 2 (Compact JSON)
 Header: `X-Arena-Encoding: compact-json` (optional `Content-Encoding: gzip`).

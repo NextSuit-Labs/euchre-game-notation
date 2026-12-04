@@ -10,6 +10,21 @@ Tags:
 
 ---
 
+## 2026-12-04 — Run Correlation (`X-Arena-Run-Id`), `TOURNAMENT_START` Metadata & Fair-Play Hardening
+
+### `[Protocol]` Run Correlation & Pre-Flight Rules Metadata — *Additive, 100% Backwards-Compatible (v1.0 & v1.1)*
+> **Action required for existing bots:** **None.** Existing v1.0 and v1.1 bots safely ignore the new header/envelope field and additive JSON keys; binary `EB`/`ER` frames are unchanged.
+
+- **`X-Arena-Run-Id` Header (HTTP) & `runId` Envelope Field (WS):** Tournament runs now send `X-Arena-Run-Id: <runId>` on `/v1/tournament-start`, `/v1/decide`, `/v1/decide-batch` (all encodings), and `/v1/game-end` (and `runId` on WS JSON frames, forwarded as `X-Arena-Run-Id` by `nextsuit-bridge.cjs`). Bots can use this to tie decisions back to `TOURNAMENT_START` metadata and enforce per-run budgets across concurrent divisions.
+- **`POST /v1/tournament-start` Additions:** Now includes `division` (e.g. `"std_10_individual"`) and `rules` (`EuchreRules`) so bots can select division-specific models/weights before Hand 1.
+- See [Run Correlation & Pre-Flight Rules Migration Guide](./run-id-and-rules-migration.md).
+
+### `[Rules]` Fair-Play & Scheduling Updates
+- **CSPRNG Batch Shuffling:** Decisions inside each `decide-batch` call are shuffled per tick so batch position cannot be used to correlate concurrent tables or rounds.
+- **Games-Per-Entrant Scheduling & House Fillers:** Cross-Table Duplicate and Progressive events scale dynamically to a target `gamesPerEntrant` with exact per-entrant parity. When 4–7 bots enter Cross-Table Duplicate, neutral House baseline fillers pad to 8 seats and are excluded from standings, ratings, and trophies.
+
+---
+
 ## 2026-11-29 — Protocol v1.1, DQ & Substitution Governance, and Spec Clarifications
 
 ### `[Protocol]` Protocol v1.1 (`lastHand` Summary & Optional `/v1/game-end`) — *Opt-in, 100% Backwards-Compatible*

@@ -618,10 +618,96 @@ async function run() {
         budgetPort,
         'POST',
         '/v1/decide',
-        { 'Content-Type': 'application/json', ...sign(TEST_SECRET, reqBuf) },
+        { 'Content-Type': 'application/json', 'X-Arena-Run-Id': 'run_budget_test', ...sign(TEST_SECRET, reqBuf) },
         reqBuf
       );
       assert.strictEqual(overRes.status, 429);
+
+      // 9b. Concurrent 2nd run correlated via X-Arena-Run-Id has its own budget, division, and rules
+      const seenContexts = [];
+      const corrServer = createBotServer({
+        hmacSecret: TEST_SECRET,
+        enforceTournamentBudget: true,
+        decideFn: (decReq, ctx) => {
+          seenContexts.push(ctx);
+          return chooseAction(decReq);
+        },
+      });
+      await new Promise((resolve) => corrServer.listen(0, '127.0.0.1', resolve));
+      const corrPort = corrServer.address().port;
+      try {
+        const runABuf = Buffer.from(JSON.stringify({
+          protocolVersion: '1.0',
+          event: 'TOURNAMENT_START',
+          runId: 'run_std_a',
+          runName: 'Standard Dup',
+          format: 'FIXED_HAND_DUPLICATE_PODS',
+          division: 'std_10_individual',
+          rules: { targetScore: 10, fixedHands: 8, stickTheDealer: true, canadianLoner: false, defendAlone: false },
+          totalGamesForBot: 2,
+          expectedMaxDecisions: 1,
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          seedCommitment: 'c'.repeat(64),
+        }), 'utf8');
+        const runBBuf = Buffer.from(JSON.stringify({
+          protocolVersion: '1.0',
+          event: 'TOURNAMENT_START',
+          runId: 'run_can_b',
+          runName: 'Canadian Progressive',
+          format: 'PROGRESSIVE',
+          division: 'canadian_10_individual',
+          rules: { targetScore: 10, fixedHands: 8, stickTheDealer: true, canadianLoner: true, defendAlone: false },
+          totalGamesForBot: 2,
+          expectedMaxDecisions: 2,
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          seedCommitment: 'd'.repeat(64),
+        }), 'utf8');
+        assert.strictEqual(
+          (await request(corrPort, 'POST', '/v1/tournament-start', { 'Content-Type': 'application/json', 'X-Arena-Run-Id': 'run_std_a', ...sign(TEST_SECRET, runABuf) }, runABuf)).status,
+          200
+        );
+        assert.strictEqual(
+          (await request(corrPort, 'POST', '/v1/tournament-start', { 'Content-Type': 'application/json', 'X-Arena-Run-Id': 'run_can_b', ...sign(TEST_SECRET, runBBuf) }, runBBuf)).status,
+          200
+        );
+
+        // Decide on run_std_a -> receives std_10_individual context even though run_can_b started later
+        const resA = await request(
+          corrPort,
+          'POST',
+          '/v1/decide',
+          { 'Content-Type': 'application/json', 'X-Arena-Run-Id': 'run_std_a', ...sign(TEST_SECRET, reqBuf) },
+          reqBuf
+        );
+        assert.strictEqual(resA.status, 200);
+        assert.strictEqual(seenContexts[0].runId, 'run_std_a');
+        assert.strictEqual(seenContexts[0].run.division, 'std_10_individual');
+        assert.strictEqual(seenContexts[0].run.format, 'FIXED_HAND_DUPLICATE_PODS');
+
+        // 2nd call on run_std_a hits run_std_a's budget (429), while run_can_b still succeeds (200)
+        const resAOver = await request(
+          corrPort,
+          'POST',
+          '/v1/decide',
+          { 'Content-Type': 'application/json', 'X-Arena-Run-Id': 'run_std_a', ...sign(TEST_SECRET, reqBuf) },
+          reqBuf
+        );
+        assert.strictEqual(resAOver.status, 429);
+
+        const resB = await request(
+          corrPort,
+          'POST',
+          '/v1/decide',
+          { 'Content-Type': 'application/json', 'X-Arena-Run-Id': 'run_can_b', ...sign(TEST_SECRET, reqBuf) },
+          reqBuf
+        );
+        assert.strictEqual(resB.status, 200);
+        assert.strictEqual(seenContexts[1].runId, 'run_can_b');
+        assert.strictEqual(seenContexts[1].run.division, 'canadian_10_individual');
+        assert.strictEqual(seenContexts[1].run.rules.canadianLoner, true);
+      } finally {
+        await new Promise((resolve) => corrServer.close(resolve));
+      }
     } finally {
       await new Promise((resolve) => budgetServer.close(resolve));
     }

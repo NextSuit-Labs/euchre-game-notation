@@ -8,6 +8,7 @@ Welcome to the developer handbook for building, testing, and competing with exte
 |---|---|
 | [Wire Protocol Specification (v1.0 & v1.1)](../../schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md) | Authoritative field-by-field and bit-level schema across JSON, Compact JSON, Binary `EB`/`ER`, HTTP HMAC, and WebSocket `/ws/bot`. |
 | [Protocol v1.0 → v1.1 Migration Guide](./v1-to-v1.1-migration.md) | Opt-in guide for `lastHand` summaries, `EB` v2 binary decoding, `lh` compact tuples, `/v1/game-end`, and v1.1 compliance vectors. |
+| [Run Correlation & Pre-Flight Rules Migration Guide](./run-id-and-rules-migration.md) | Step-by-step guide to correlating `X-Arena-Run-Id` / WS `runId` across concurrent runs and validating `rules`/`division` at `/v1/tournament-start`. |
 | [Competition Rules & Governance](./rules-and-governance.md) | Tournament formats, timeouts, violation fall-off, unrated forfeits, mid-run Heuristic Alpha substitution, half-open re-entry, DQ policy, and re-activation after suspension. |
 | [Bot Arena Changelog](./CHANGELOG.md) | Dated changelog of `[Protocol]`, `[Rules]`, `[Compliance]`, and `[Clarification]` updates for bot authors. |
 | [Reference Baseline Bot (`src/baseline-bot/`)](../../src/baseline-bot/README.md) | Zero-dependency Node.js 18+ starter bot implementing v1.0 & v1.1 across all 3 encodings, HTTP server mode, and outbound WSS Client Tunnel mode. |
@@ -55,3 +56,4 @@ NextSuit Arena supports two transport modes using the exact same logical Euchre 
 - **Respect Dynamic Deadlines:** Read `X-Arena-Timeout-Ms` (HTTP) or `timeoutMs` (WS) to budget MCTS/search time dynamically (`1,000 ms` single; `min(8,000 ms, 1,000 + 25 × N)` batch).
 - **Verify HMAC on Raw Wire Bytes:** Always compute `HMAC-SHA256(secret, "${timestamp}." + rawWireBytes)` **before** gunzip decompression on HTTP `POST` requests.
 - **Stateful In-Game Reads:** Key per-game memory on `(request.gameId, request.handNumber)` with a bounded LRU/TTL cache so memory stays flat across 1,000+ game series. Note that `gameId` is opaque per `(game, seat)` and resets every game.
+- **Correlate Runs with `X-Arena-Run-Id`:** Store `TOURNAMENT_START` metadata (`format`, `division`, `rules`, `expectedMaxDecisions`) keyed by `runId`, and read `X-Arena-Run-Id` (HTTP) or `msg.runId` (WS JSON) on `/v1/decide`, `/v1/decide-batch`, and `/v1/game-end` to support concurrent runs cleanly.

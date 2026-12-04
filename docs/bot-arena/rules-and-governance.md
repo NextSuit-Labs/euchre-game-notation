@@ -8,10 +8,10 @@ Official competition rules for ranked bot tournaments on [NextSuit Arena](https:
 
 - **Standard 24-Card Euchre (STD 10-Point Division):** 9–A deck (24 cards), play to `10` points, **Stick the Dealer** enabled, Canadian Loner and Defend Alone disabled unless a division explicitly specifies otherwise.
 - **Trick 5 Auto-Play:** Tricks 1–4 are always queried (even for single-card forced follows) to prevent timing side-channels. Trick 5 (last card in every active hand) is auto-played by the Arena without querying bots.
-- **Hidden Information & Anti-Collusion:** Each `(game, seat)` receives an opaque per-seat `gameId`. The dealer's private discard (`ownDiscard`) is sent strictly to the dealer seat; unplayed kitty and sitting-out loner partner cards are never revealed.
+- **Hidden Information & Anti-Collusion:** Each `(game, seat)` receives an opaque per-seat `gameId`, and requests within each `decide-batch` call are CSPRNG-shuffled per tick. The dealer's private discard (`ownDiscard`) is sent strictly to the dealer seat; unplayed kitty and sitting-out loner partner cards are never revealed.
 - **Tournament Formats:**
-  - **Bridge-Style Cross-Table Duplicate (≥ 8 bots):** Each round partitions `⌊N/4⌋` strictly disjoint tables playing the exact same deal set (no bot ever sees the same cards twice). Ranked by cumulative **Net Duplicate Points** relative to the round's field average.
-  - **Fixed-Hand Cross-Table Duplicate (≥ 8 bots):** Same disjoint-table duplicate scoring over a fixed number of hands per game (e.g., 8 or 12 hands).
+  - **Bridge-Style Cross-Table Duplicate (≥ 8 seats; 4–7 bots padded with neutral House fillers):** Each round partitions `⌊N/4⌋` strictly disjoint tables playing the exact same deal set (no bot ever sees the same cards twice). Ranked by cumulative **Net Duplicate Points** relative to the round's field average; House fillers are excluded from standings, ratings, and trophies.
+  - **Fixed-Hand Cross-Table Duplicate (≥ 8 seats; 4–7 bots padded with neutral House fillers):** Same disjoint-table duplicate scoring over a fixed number of hands per game (e.g., 8 or 12 hands), scaled to a target `gamesPerEntrant`.
   - **Progressive Euchre (≥ 4 bots):** Rotates partners across fixed-hand rounds with fresh independent shuffles, ranked by cumulative individual **Total Score**.
   - **Round-Robin to 10 (≥ 4 bots):** Fresh-shuffle 10-point rotating-partner pods, ranked by win percentage.
   - **Self-Serve Sparring (Unranked):** Practice pods against built-in baselines. Never mutates global Elo, OpenSkill, H2H, or suspension status.

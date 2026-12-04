@@ -239,7 +239,7 @@ function createBotServer(options = {}) {
    * Example helper showing how to consume `/v1/game-end` callback data by writing
    * every Nth game's final summary and `GameReadTracker` state to `data/`.
    */
-  function persistGameSnapshot(event, gameCount) {
+  function persistGameSnapshot(event, gameCount, context) {
     if (!dataDir || persistEveryNGames <= 0 || gameCount % persistEveryNGames !== 0) {
       return null;
     }
@@ -252,6 +252,9 @@ function createBotServer(options = {}) {
       const snapshot = {
         recordedAt: new Date().toISOString(),
         gameNumber: gameCount,
+        runId: (context && context.runId) || null,
+        runFormat: (context && context.run && context.run.format) || null,
+        runDivision: (context && context.run && context.run.division) || null,
         gameId: event && event.gameId ? event.gameId : null,
         seat: event && event.seat ? event.seat : null,
         finalScores: event && event.finalScores ? event.finalScores : null,
@@ -269,10 +272,35 @@ function createBotServer(options = {}) {
     }
   }
 
+  function resolveRunForRequest(req) {
+    const rawRunId = req && req.headers ? req.headers['x-arena-run-id'] : undefined;
+    const headerRunId = typeof rawRunId === 'string' && rawRunId.trim() ? rawRunId.trim() : undefined;
+    if (headerRunId) {
+      return { runId: headerRunId, run: activeRuns.get(headerRunId) || null };
+    }
+    const fallback = latestRunId ? activeRuns.get(latestRunId) || null : null;
+    return { runId: fallback ? fallback.runId : undefined, run: fallback };
+  }
+
   function buildDecideContext(req) {
     const raw = Number(req.headers['x-arena-timeout-ms']);
+    const { runId, run } = resolveRunForRequest(req);
     return {
       arenaTimeoutMs: Number.isFinite(raw) && raw > 0 ? raw : undefined,
+      runId,
+      run: run
+        ? {
+            runId: run.runId,
+            runName: run.runName,
+            format: run.format,
+            division: run.division,
+            rules: run.rules,
+            totalGamesForBot: run.totalGamesForBot,
+            expectedMaxDecisions: run.expectedMaxDecisions,
+            decisionsServed: run.decisionsServed,
+            expiresAt: run.expiresAt,
+          }
+        : null,
     };
   }
 
@@ -333,31 +361,34 @@ function createBotServer(options = {}) {
       : {}),
   };
 
-  // Tracks active tournament budget from POST /v1/tournament-start
-  let activeRun = null;
+  // Tracks active tournament sessions from POST /v1/tournament-start keyed by runId
+  // so concurrent runs (e.g., different divisions) maintain independent budgets & rules metadata.
+  const MAX_TRACKED_RUNS = 32;
+  const activeRuns = new Map();
+  let latestRunId = null;
   let totalDecisionsServed = 0;
 
-  function checkTournamentBudget(decisionCount) {
+  function checkTournamentBudget(decisionCount, run) {
     if (!enforceTournamentBudget) return null;
-    if (!activeRun) {
+    if (!run) {
       return { status: 403, error: 'No active tournament session. Send POST /v1/tournament-start first.' };
     }
-    if (activeRun.expiresAtMs && Date.now() > activeRun.expiresAtMs) {
-      return { status: 403, error: `Tournament session "${activeRun.runId}" has expired.` };
+    if (run.expiresAtMs && Date.now() > run.expiresAtMs) {
+      return { status: 403, error: `Tournament session "${run.runId}" has expired.` };
     }
-    if (activeRun.expectedMaxDecisions > 0 && activeRun.decisionsServed + decisionCount > activeRun.expectedMaxDecisions) {
+    if (run.expectedMaxDecisions > 0 && run.decisionsServed + decisionCount > run.expectedMaxDecisions) {
       return {
         status: 429,
-        error: `Tournament decision budget exceeded (${activeRun.decisionsServed}/${activeRun.expectedMaxDecisions}).`,
+        error: `Tournament decision budget exceeded (${run.decisionsServed}/${run.expectedMaxDecisions}).`,
       };
     }
     return null;
   }
 
-  function recordDecisions(decisionCount) {
+  function recordDecisions(decisionCount, run) {
     totalDecisionsServed += decisionCount;
-    if (activeRun) {
-      activeRun.decisionsServed += decisionCount;
+    if (run) {
+      run.decisionsServed += decisionCount;
     }
   }
 
@@ -427,14 +458,17 @@ function createBotServer(options = {}) {
 
         const decodedBody = decompressIfNeeded(rawBody, req.headers['content-encoding']);
 
-        // 1. Optional pre-flight tournament budget handshake
+        // 1. Optional pre-flight tournament budget & rules metadata handshake
         if (route === '/v1/tournament-start') {
           const payload = JSON.parse(decodedBody.toString('utf8'));
           const expiresAtMs = payload.expiresAt ? Date.parse(payload.expiresAt) : 0;
-          activeRun = {
-            runId: String(payload.runId || ''),
+          const runId = String(payload.runId || req.headers['x-arena-run-id'] || `run_${Date.now()}`);
+          const runSession = {
+            runId,
             runName: String(payload.runName || ''),
             format: String(payload.format || ''),
+            division: typeof payload.division === 'string' && payload.division.trim() ? payload.division.trim() : null,
+            rules: payload.rules && typeof payload.rules === 'object' ? { ...payload.rules } : null,
             totalGamesForBot: Number(payload.totalGamesForBot) || 0,
             expectedMaxDecisions: Number(payload.expectedMaxDecisions) || 0,
             expiresAt: payload.expiresAt || null,
@@ -443,26 +477,36 @@ function createBotServer(options = {}) {
             decisionsServed: 0,
             startedAt: new Date().toISOString(),
           };
+          activeRuns.set(runId, runSession);
+          latestRunId = runId;
+          while (activeRuns.size > MAX_TRACKED_RUNS) {
+            const oldestKey = activeRuns.keys().next().value;
+            if (oldestKey === undefined) break;
+            activeRuns.delete(oldestKey);
+          }
           return sendJson(req, res, 200, {
             accepted: true,
-            runId: activeRun.runId,
-            expectedMaxDecisions: activeRun.expectedMaxDecisions,
-            expiresAt: activeRun.expiresAt,
+            runId: runSession.runId,
+            division: runSession.division,
+            expectedMaxDecisions: runSession.expectedMaxDecisions,
+            expiresAt: runSession.expiresAt,
           });
         }
 
         // 1b. Optional Protocol v1.1 game-end callback (delivers final hand summary)
         if (route === '/v1/game-end') {
+          const context = buildDecideContext(req);
           const eventPayload = JSON.parse(decodedBody.toString('utf8'));
-          await runHandler(() => onGameEnd(eventPayload));
+          await runHandler(() => onGameEnd(eventPayload, context));
           gamesCompleted += 1;
-          persistGameSnapshot(eventPayload, gamesCompleted);
+          persistGameSnapshot(eventPayload, gamesCompleted, context);
           return sendJson(req, res, 200, { ok: true });
         }
 
         // 2. Single decision endpoint (Standard JSON)
         if (route === '/v1/decide') {
-          const budgetErr = checkTournamentBudget(1);
+          const { run } = resolveRunForRequest(req);
+          const budgetErr = checkTournamentBudget(1, run);
           if (budgetErr) {
             return sendJson(req, res, budgetErr.status, { error: budgetErr.error });
           }
@@ -472,7 +516,7 @@ function createBotServer(options = {}) {
           const decisionReq = JSON.parse(decodedBody.toString('utf8'));
           const action = await invokeDecide(decisionReq, context);
           const thinkTimeMs = Number((performance.now() - t0).toFixed(3));
-          recordDecisions(1);
+          recordDecisions(1, run);
 
           return sendJson(req, res, 200, {
             requestId: decisionReq.requestId,
@@ -483,6 +527,7 @@ function createBotServer(options = {}) {
 
         // 3. Batch decision endpoint (Binary EB/ER, Compact JSON, or Standard JSON)
         if (route === '/v1/decide-batch') {
+          const { run } = resolveRunForRequest(req);
           const context = buildDecideContext(req);
           const encodingHeader = String(req.headers['x-arena-encoding'] || '').trim().toLowerCase();
           const contentType = String(req.headers['content-type'] || '').toLowerCase();
@@ -494,7 +539,7 @@ function createBotServer(options = {}) {
             isBinaryBatchRequest(decodedBody)
           ) {
             const { requests } = decodeBatchBinary(decodedBody);
-            const budgetErr = checkTournamentBudget(requests.length);
+            const budgetErr = checkTournamentBudget(requests.length, run);
             if (budgetErr) {
               return sendJson(req, res, budgetErr.status, { error: budgetErr.error });
             }
@@ -504,7 +549,7 @@ function createBotServer(options = {}) {
               reqIndex: decisionReq.reqIndex,
               action: actions[idx],
             }));
-            recordDecisions(requests.length);
+            recordDecisions(requests.length, run);
 
             const responseBuf = encodeBatchResponseBinary(entries);
             return sendBuffer(req, res, 200, 'application/octet-stream', responseBuf);
@@ -515,7 +560,7 @@ function createBotServer(options = {}) {
           // Tier 2: Compact JSON
           if (encodingHeader === 'compact-json' || (Array.isArray(jsonPayload.d) && typeof jsonPayload.bid === 'string')) {
             const { batchId, requests } = decodeCompactBatchRequest(jsonPayload);
-            const budgetErr = checkTournamentBudget(requests.length);
+            const budgetErr = checkTournamentBudget(requests.length, run);
             if (budgetErr) {
               return sendJson(req, res, budgetErr.status, { error: budgetErr.error });
             }
@@ -525,7 +570,7 @@ function createBotServer(options = {}) {
               requestId: decisionReq.requestId,
               action: actions[idx],
             }));
-            recordDecisions(requests.length);
+            recordDecisions(requests.length, run);
 
             return sendJson(req, res, 200, encodeCompactBatchResponse(batchId, responses));
           }
@@ -535,7 +580,7 @@ function createBotServer(options = {}) {
             return sendJson(req, res, 400, { error: 'Batch request missing "decisions" array.' });
           }
 
-          const budgetErr = checkTournamentBudget(jsonPayload.decisions.length);
+          const budgetErr = checkTournamentBudget(jsonPayload.decisions.length, run);
           if (budgetErr) {
             return sendJson(req, res, budgetErr.status, { error: budgetErr.error });
           }
@@ -571,7 +616,7 @@ function createBotServer(options = {}) {
               });
             }
           }
-          recordDecisions(responses.length);
+          recordDecisions(responses.length, run);
 
           return sendJson(req, res, 200, {
             batchId: jsonPayload.batchId || '',

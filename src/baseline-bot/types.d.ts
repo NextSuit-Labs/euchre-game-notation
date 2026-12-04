@@ -192,6 +192,18 @@ export interface BotIdentity {
   language?: string;
 }
 
+export interface ActiveTournamentRun {
+  runId: string;
+  runName: string;
+  format: string;
+  division: string | null;
+  rules: GameRules | null;
+  totalGamesForBot: number;
+  expectedMaxDecisions: number;
+  decisionsServed: number;
+  expiresAt: string | null;
+}
+
 export interface DecideContext {
   /**
    * Whole-request hard deadline in milliseconds parsed from the `X-Arena-Timeout-Ms` header
@@ -199,6 +211,16 @@ export interface DecideContext {
    * or `undefined` if the header was not sent.
    */
   arenaTimeoutMs?: number;
+  /**
+   * Active tournament run ID parsed from the `X-Arena-Run-Id` header (or latest
+   * `/v1/tournament-start` session when the header is omitted).
+   */
+  runId?: string;
+  /**
+   * Matching tournament metadata from `POST /v1/tournament-start` (including `format`,
+   * `division`, and `rules`), or `null` if no handshake was received for this `runId`.
+   */
+  run?: ActiveTournamentRun | null;
 }
 
 export type DecideFn = (
@@ -209,7 +231,7 @@ export type DecideBatchFn = (
   requests: DecisionRequest[],
   context?: DecideContext
 ) => BotAction[] | Promise<BotAction[]>;
-export type OnGameEndFn = (event: GameEndEvent) => void | Promise<void>;
+export type OnGameEndFn = (event: GameEndEvent, context?: DecideContext) => void | Promise<void>;
 
 export interface BridgeHandle {
   ready: Promise<void>;

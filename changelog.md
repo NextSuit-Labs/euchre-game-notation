@@ -4,6 +4,13 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.1] - 2026-12-04
+### Added & Improved
+- Added X-Arena-Run-Id to /decide calls in Bot Arena:
+  - Runs can be correlated to /start-tournament call
+  - Also added rules and division to /start-tournament call to prepare bot for the event.
+- Added this to baseline-bot implementation
+
 ## [1.7.0] - 2026-12-04
 ### Added & Improved
 - **EGN Schema Version `1.7`**:

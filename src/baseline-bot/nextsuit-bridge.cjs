@@ -473,6 +473,10 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
     async handleJson(msg) {
       const { op, encoding, payload } = msg;
       const timeoutMs = clampTimeoutMs(msg.timeoutMs, 5000);
+      const runIdHeader =
+        typeof msg.runId === 'string' && msg.runId.trim()
+          ? { 'X-Arena-Run-Id': msg.runId.trim() }
+          : {};
       if (op === 'health') {
         const res = await requestLocal({
           method: 'GET',
@@ -491,7 +495,7 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
         const res = await requestLocal({
           method: 'POST',
           routePath: '/v1/tournament-start',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...runIdHeader },
           body,
           timeoutMs,
         });
@@ -506,7 +510,7 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
         const res = await requestLocal({
           method: 'POST',
           routePath: '/v1/game-end',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...runIdHeader },
           body,
           timeoutMs,
         });
@@ -525,6 +529,7 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
             'Content-Type': 'application/json',
             Accept: 'application/json',
             'X-Arena-Timeout-Ms': String(timeoutMs),
+            ...runIdHeader,
           },
           body,
           timeoutMs,
@@ -541,6 +546,7 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
           'Content-Type': 'application/json',
           Accept: 'application/json',
           'X-Arena-Timeout-Ms': String(timeoutMs),
+          ...runIdHeader,
         };
         if (typeof encoding === 'string' && ALLOWED_JSON_ENCODINGS.has(encoding)) {
           headers['X-Arena-Encoding'] = encoding;

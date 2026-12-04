@@ -107,8 +107,12 @@ const { createBotServer } = require('./server');
 const server = createBotServer({
   hmacSecret: process.env.ARENA_HMAC_SECRET,
   bot: { name: 'My Custom Neural Bot', version: '2.0.0', author: 'Me' },
-  // Sync or async single-decision handler (optional 2nd arg provides { arenaTimeoutMs }):
-  decideFn: async (request, context) => myCustomAi(request, context),
+  // Sync or async single-decision handler; context provides { arenaTimeoutMs, runId, run }
+  // where `run` has { format, division, rules, expectedMaxDecisions } from /v1/tournament-start:
+  decideFn: async (request, context) => {
+    const isDuplicate = context?.run?.format === 'FIXED_HAND_DUPLICATE_PODS';
+    return myCustomAi(request, { ...context, isDuplicate });
+  },
   // Optional: invoked for POST /v1/decide-batch (must return BotAction[] in matching order):
   decideBatchFn: async (requests, context) => myBatchedInference(requests, context),
 });
