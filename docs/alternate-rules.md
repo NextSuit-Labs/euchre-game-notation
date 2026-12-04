@@ -4,7 +4,7 @@ Euchre is a game famous for its local "house rules" and regional variations. To 
 
 By defining these toggles, parsing engines can accurately reconstruct the game state and correctly validate behaviors that would otherwise be illegal in standard play.
 
-Here are the alternate rules supported in EGN v1.6:
+Here are the alternate rules supported in EGN v1.7:
 
 ## `std` (boolean)
 **Default:** `true`
@@ -70,7 +70,13 @@ Also known as **"Bottoms"**. If a player holds a remarkably poor hand (e.g., thr
 
 ## `joker` (boolean)
 **Default:** `false`
-Introduces the Joker (or "Benny") to the deck as the highest-ranking trump card, beating even the Right Bower. In EGN, the Joker is represented as the card `"B"`.
+Introduces the Joker (or "Benny") to the deck as the highest-ranking trump card, beating even the Right Bower. In EGN, the Benny is represented as `"B"` in hands, discards, exchanges, and trick play.
+
+When the Benny is turned up as `initialState.upCard`, EGN supports both common house rules:
+* **`"Bs"`, `"Bh"`, `"Bd"`, or `"Bc"`**: Indicates the dealer named that suit (`s`, `h`, `d`, or `c`) prior to looking at their hand.
+* **`"B"`**: Indicates the rule where a turned-up Benny is always Spades (`"s"`).
+
+In both cases, if the Benny is picked up and later played or discarded, it is recorded simply as `"B"`. Under No Trump (`"n"`), the Benny acts as a solo trump card; under Low No Trump (`"l"`), it is a worthless card.
 
 ## `num_players` (integer)
 **Default:** `4`
@@ -87,3 +93,32 @@ If the defending team (the team that did not call trump) gets the first two tric
 ## `four_trick_tokens` (boolean)
 **Default:** `false`
 If the calling team on a non-loner gets exactly 4 tricks, they get a token (in addition to the normal 1 point for 3-4 tricks). If, at any point in the game, they get to 4 tokens, they turn all their tokens in for 1 extra point. This extra point can end the game if it takes them to the winning score.
+
+## `loner_requires_all_tricks` (boolean)
+**Default:** `false`
+When a player goes alone (`isAlone: true`), they must take all 5 tricks to earn the loner march score (`loner_march_score`). If they lose even a single trick (taking 4 or fewer), it counts as a euchre and the defending team is awarded `loner_euchred_score`.
+
+## `super_euchre` (boolean)
+**Default:** `false`
+If the defending team takes all 5 tricks against the makers, they are awarded the same number of points as a loner march (`loner_march_score`, default `4`) instead of the standard euchre score.
+
+## `allow_low_no_trump` (boolean)
+**Default:** `false`
+Allows players to bid **"Low No Trump"** during the second round of bidding, recorded as `"l"` in the `calls` array. Plays like No Trump (no trump suit or bowers; tricks are won by the lead suit), except card ranks are inverted so that `9`s (or `min_rank`) are high instead of Aces (`9 > T > J > Q > K > A`).
+
+## `win_by_two` (boolean)
+**Default:** `false`
+The game does not end until a team has reached at least `winning_score` **and** leads the opposing team by 2 or more points. Ignored for non-winning-score games (such as fixed `num_deals` games).
+
+## `maker_must_take_one_more` (boolean)
+**Default:** `false`
+The making team must take at least 4 of the 5 tricks to earn 1 point (taking all 5 still scores a march). Taking 3 or fewer tricks results in a euchre for the defending team.
+
+## `dealer_bids_first` (boolean)
+**Default:** `false`
+The dealer begins the bidding (index `0` in the `calls` array) rather than seat 1 (the player to the left of the dealer), with bidding proceeding clockwise from the dealer.
+
+---
+
+## Binary Format Compatibility
+All ruleset flags are preserved in **Expanded Binary** (`.expanded.egnb`, `0x00`). Games using `joker` (`"B"` / `"B[shdc]"`), `allow_no_trump` (`"n"`), `allow_low_no_trump` (`"l"`), or `cardExchanges` (`partners_best`, `go_under`, `farmers`) should use **Expanded Binary** rather than Condensed Bitpacked (`.egnb`, `0x01`). See [Binary Format Ruleset Compatibility](binary-format.md#-8-binary-format-ruleset-compatibility) for the full matrix.

@@ -310,3 +310,23 @@ Annotations map an action index (call index or play index) to a list of commenta
        For each comment string:
        * **String Length**: 16 bits (length of the UTF-8 byte array).
        * **UTF-8 Bytes**: 8 bits per character/byte.
+
+---
+
+## 🧩 8. Binary Format Ruleset Compatibility
+
+Both binary modes preserve the full Protobuf `Ruleset` metadata header (`egn-common.proto`). However, **Condensed Mode (`0x01`, V0–V3)** bitpacks individual deals against a fixed suit/rank alphabet, so certain alternate rules require **Expanded Mode (`0x00`, `.expanded.egnb`)**.
+
+| Ruleset Option / Feature | Expanded (`.expanded.egnb`, `0x00`) | Condensed (`.egnb`, `0x01`, V2/V3) | Notes |
+| :--- | :---: | :---: | :--- |
+| `std`, `winning_score`, `num_deals`, `canadian`, `loner_lead`, `loner_march_score`, `loner_euchred_score`, `fast_break`, `four_trick_tokens`, `loner_requires_all_tricks`, `super_euchre`, `win_by_two`, `maker_must_take_one_more`, `dealer_bids_first` | ✅ Full | ✅ Full | Carried in the Protobuf `Ruleset` header; no special card/call encoding required. |
+| `min_rank` (`9`, `8`, `7`, `6`) | ✅ Full | ✅ Full (V2/V3) | Condensed V2/V3 supports 24-, 28-, 32-, and 36-card decks via the 2-bit Min Rank Code. |
+| `num_players` (`1`–`8`) | ✅ Full | ✅ Full (V2/V3) | Condensed V2/V3 encodes `num_players - 1` in 3 bits (`1`–`8` players). |
+| `defend_alone` (`aloneDefender`) | ✅ Full | ✅ Full (V2/V3) | Condensed V2/V3 encodes `aloneDefender` seat when `isAlone` is `1`. |
+| `allow_no_trump` (`"n"` call) | ✅ Full | ❌ Use Expanded | Condensed Round 2 bidding uses 2 bits (`Pass` + 3 remaining suits) and cannot encode `"n"`. |
+| `allow_low_no_trump` (`"l"` call) | ✅ Full | ❌ Use Expanded | Same 2-bit Round 2 bidding constraint; cannot encode `"l"`. |
+| `joker` (`"B"`, `"Bs"`, `"Bh"`, `"Bd"`, `"Bc"`) | ✅ Full | ❌ Use Expanded | The Benny/Joker is not part of the V0–V3 dynamic `cardsRemaining` deck. |
+| `partners_best`, `go_under`, `farmers` (`cardExchanges`) | ✅ Full | ❌ Use Expanded | `cardExchanges` arrays are not encoded in the V0–V3 bitstream. |
+| Unknown calls (`"x"`) & placeholder cards (`"Xx"`, `"L"`, `"R"`) | ✅ Full | ❌ Use Expanded | Not representable in the V0–V3 bitpacked alphabet. |
+
+> **Tip:** When serializing games that use `"n"`, `"l"`, `"B"` / `"B[shdc]"`, or `cardExchanges` to binary, pass `condensed: false` (or `--expanded` in `egn-convert`) to produce an `.expanded.egnb` (`0x00`) file. Decoders auto-detect the magic byte seamlessly.

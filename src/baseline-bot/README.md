@@ -1,6 +1,6 @@
 # Euchre Bot Arena — Self-Contained Example Bot Server
 
-A **zero-dependency**, self-contained Node.js example bot server implementing **Euchre Bot Arena Protocol v1.1** (100% backwards-compatible with v1.0) for the [International Euchre Bot Competition](https://nextsuit.org/bots).
+A **zero-dependency**, self-contained Node.js example bot server implementing **Euchre Bot Arena Protocol v1.1** (100% backwards-compatible with v1.0) for the [Euchre Bot Arena](https://nextsuit.org/arena/bots).
 
 Designed to be:
 - A ready-to-use starter template in the **`euchre-game-notation`** repository — copy this folder to start building your own Euchre Bot Arena engine.
@@ -183,7 +183,7 @@ Regardless of wire encoding (Standard JSON, Compact JSON, or Binary `EB`/`ER`), 
 | `POST /v1/tournament-start` | HMAC | Receives `{ runId, format, totalGamesForBot, expectedMaxDecisions, expiresAt, seedCommitment }` before a run starts. |
 | `POST /v1/decide` | HMAC | Single decision (Standard JSON, optional gzip, includes v1.1 `lastHand`). |
 | `POST /v1/decide-batch` | HMAC | Batched decisions in Binary (`EB` v1/v2 → `ER` v1), Compact JSON (with v1.1 `lh`), or Standard JSON. |
-| `POST /v1/game-end` | HMAC | Protocol v1.1 final-hand callback (`GAME_END` event) for updating per-game trackers. |
+| `POST /v1/game-end` | HMAC | Protocol v1.1 final-hand callback (`GAME_END` event); updates per-game trackers and persists every 10th game snapshot to `data/`. |
 
 ---
 
@@ -192,8 +192,9 @@ Regardless of wire encoding (Standard JSON, Compact JSON, or Binary `EB`/`ER`), 
 ```text
 src/baseline-bot/
 ├── server.js            # HTTP server, routing, HMAC verification, gzip, tournament-start, --tunnel
-├── nextsuit-bridge.cjs  # Zero-dependency outbound WSS Client Tunnel bridge (Protocol v1.0)
+├── nextsuit-bridge.cjs  # Zero-dependency outbound WSS Client Tunnel bridge (Protocol v1.0/v1.1)
 ├── types.d.ts           # Zero-dependency TypeScript definitions for DecisionRequest & BotAction
+├── data/                # Persisted JSON snapshots for every 10th /v1/game-end callback (git-ignored)
 ├── lib/
 │   ├── rules.js         # Canonical 24-card deck (EGN order), bower rules, computeLegalActions()
 │   ├── codec.js         # Binary EB/ER + Compact JSON codecs

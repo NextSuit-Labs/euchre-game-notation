@@ -21,8 +21,11 @@ import {
   determineMaker,
   determineTrump,
   getLeftBowerSuit,
+  getUpcardSuit,
   getWinnerIndex,
+  isBenny,
   isPass,
+  normalizeCardId,
 } from "./rules";
 
 export type GameplayViolationCode =
@@ -36,7 +39,8 @@ export type GameplayViolationCode =
   | "INVALID_DISCARD"
   | "ILLEGAL_BID_SUIT"
   | "INVALID_BID_COUNT"
-  | "ILLEGAL_ALONE_DEFENDER";
+  | "ILLEGAL_ALONE_DEFENDER"
+  | "ILLEGAL_JOKER_CARD";
 
 export interface GameplayViolation {
   code: GameplayViolationCode;
@@ -70,11 +74,19 @@ export interface GameplayValidationResult {
 }
 
 /**
- * Returns the effective suit of a card taking trump and the Left Bower into account.
- * For example, if Diamonds ('d') is trump, the Jack of Hearts ("Jh") has an effective suit of 'd'.
+ * Returns the effective suit of a card taking trump, the Left Bower, and the Benny (Joker) into account.
+ * For example, if Diamonds ('d') is trump, the Jack of Hearts ("Jh") and Benny ("B") have an effective suit of 'd'.
  */
 export function getEffectiveSuit(card: Card, trump: string | null): string {
-  if (!card || card.length < 2) return "";
+  if (!card) return "";
+  if (isBenny(card)) {
+    if (!trump) return "";
+    const t = trump.toLowerCase();
+    if (["s", "h", "c", "d"].includes(t)) return t;
+    if (t === "n") return "b"; // Solo trump card in No Trump
+    return ""; // Worthless card in Low No Trump ('l')
+  }
+  if (card.length < 2) return "";
   const rank = card[0];
   const printedSuit = card[1].toLowerCase();
 
@@ -95,7 +107,7 @@ export function getSitOutSeats(deal: Deal, ruleset?: Ruleset, numPlayers = 4): S
   const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
   if (!bidding || bidding.type !== "EUCHRE_BIDDING") return sitOuts;
 
-  const maker = determineMaker(deal);
+  const maker = determineMaker(deal, ruleset);
 
   // Maker going alone: partner sits out
   if (bidding.isAlone && maker !== null) {
@@ -145,28 +157,47 @@ export function validateDealGameplay(
   const unpackedDeal: Deal = typeof deal === "string" ? unpackDeal(deal, dealIndex) : deal;
 
   const upCard = unpackedDeal.initialState?.upCard;
-  const upcardSuit = upCard && upCard.length >= 2 ? upCard[1].toLowerCase() : null;
+  const physicalUpCard = upCard ? normalizeCardId(upCard) : null;
+  const upcardSuit = getUpcardSuit(upCard);
 
   // 1. Initial Dealt Cards Validation
   const dealtCardsSeen = new Map<string, string>(); // card -> location description
-  if (upCard) {
-    dealtCardsSeen.set(upCard, "upcard");
+  if (upCard && physicalUpCard) {
+    if (isBenny(upCard) && !ruleset?.joker) {
+      violations.push({
+        code: "ILLEGAL_JOKER_CARD",
+        dealIndex,
+        card: upCard,
+        message: `Upcard '${upCard}' is a Benny (Joker), but ruleset.joker is not enabled.`,
+      });
+    }
+    dealtCardsSeen.set(physicalUpCard, "upcard");
   }
 
   if (Array.isArray(unpackedDeal.initialState?.playerCards)) {
     unpackedDeal.initialState.playerCards.forEach((hand, seatIdx) => {
       if (Array.isArray(hand)) {
         hand.forEach((card) => {
-          if (dealtCardsSeen.has(card)) {
+          if (isBenny(card) && !ruleset?.joker) {
+            violations.push({
+              code: "ILLEGAL_JOKER_CARD",
+              dealIndex,
+              seatIndex: seatIdx,
+              card,
+              message: `Seat ${seatIdx} was dealt Benny (Joker) '${card}', but ruleset.joker is not enabled.`,
+            });
+          }
+          const normalized = normalizeCardId(card);
+          if (dealtCardsSeen.has(normalized)) {
             violations.push({
               code: "DUPLICATE_CARD_DEALT",
               dealIndex,
               seatIndex: seatIdx,
               card,
-              message: `Card ${card} was dealt to seat ${seatIdx}, but was already present in ${dealtCardsSeen.get(card)}.`,
+              message: `Card ${card} was dealt to seat ${seatIdx}, but was already present in ${dealtCardsSeen.get(normalized)}.`,
             });
           } else {
-            dealtCardsSeen.set(card, `seat ${seatIdx} starting hand`);
+            dealtCardsSeen.set(normalized, `seat ${seatIdx} starting hand`);
           }
         });
       }
@@ -179,7 +210,7 @@ export function validateDealGameplay(
     : null;
 
   const trump = determineTrump(unpackedDeal);
-  const maker = determineMaker(unpackedDeal);
+  const maker = determineMaker(unpackedDeal, ruleset);
   const sitOutSeats = getSitOutSeats(unpackedDeal, ruleset, numPlayers);
 
   if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
@@ -195,17 +226,49 @@ export function validateDealGameplay(
       });
     }
 
-    // Check round 2 call suit: cannot call the turned-down upcard suit
+    // Check round 2 call suit: cannot call the turned-down upcard suit, and 'n'/'l' require ruleset opt-in
     const firstNonPassIdx = calls.findIndex((c) => !isPass(c));
-    if (firstNonPassIdx >= numPlayers && firstNonPassIdx !== -1 && upcardSuit) {
-      const round2Call = calls[firstNonPassIdx];
-      if (typeof round2Call === "string" && round2Call.toLowerCase() === upcardSuit) {
+    if (firstNonPassIdx !== -1) {
+      const bidCall = calls[firstNonPassIdx];
+      const normalizedBid = typeof bidCall === "string" ? bidCall.toLowerCase() : "";
+
+      if (firstNonPassIdx < numPlayers && (normalizedBid === "n" || normalizedBid === "l")) {
+        violations.push({
+          code: "ILLEGAL_BID_SUIT",
+          dealIndex,
+          expected: "Order/Pass in round 1",
+          actual: bidCall,
+          message: `Player called '${bidCall}' in round 1, which is only allowed in round 2.`,
+        });
+      }
+
+      if (normalizedBid === "n" && !ruleset?.allow_no_trump) {
+        violations.push({
+          code: "ILLEGAL_BID_SUIT",
+          dealIndex,
+          expected: "Trump suit (allow_no_trump is false)",
+          actual: bidCall,
+          message: `Player called No Trump ('n'), but ruleset.allow_no_trump is not enabled.`,
+        });
+      }
+
+      if (normalizedBid === "l" && !ruleset?.allow_low_no_trump) {
+        violations.push({
+          code: "ILLEGAL_BID_SUIT",
+          dealIndex,
+          expected: "Trump suit (allow_low_no_trump is false)",
+          actual: bidCall,
+          message: `Player called Low No Trump ('l'), but ruleset.allow_low_no_trump is not enabled.`,
+        });
+      }
+
+      if (firstNonPassIdx >= numPlayers && upcardSuit && normalizedBid === upcardSuit) {
         violations.push({
           code: "ILLEGAL_BID_SUIT",
           dealIndex,
           expected: `Suit other than turned-down upcard suit '${upcardSuit}'`,
-          actual: round2Call,
-          message: `Player called suit '${round2Call}' in round 2, which matches the turned-down upcard suit '${upcardSuit}'.`,
+          actual: bidCall,
+          message: `Player called suit '${bidCall}' in round 2, which matches the turned-down upcard suit '${upcardSuit}'.`,
         });
       }
     }
@@ -236,7 +299,7 @@ export function validateDealGameplay(
     if (isDealerPickUp && biddingPhase.discard && unpackedDeal.initialState?.playerCards) {
       const dealerHand = unpackedDeal.initialState.playerCards[dealer];
       if (Array.isArray(dealerHand) && dealerHand.length === 5) {
-        const validOptions = new Set([...dealerHand, ...(upCard ? [upCard] : [])]);
+        const validOptions = new Set([...dealerHand, ...(physicalUpCard ? [physicalUpCard] : [])]);
         if (!validOptions.has(biddingPhase.discard)) {
           violations.push({
             code: "INVALID_DISCARD",
@@ -289,8 +352,8 @@ export function validateDealGameplay(
       const dealer = unpackedDeal.initialState?.dealer ?? 0;
       const biddingCalls = biddingPhase?.calls || [];
       const callIdx = biddingCalls.findIndex((c) => !isPass(c));
-      if (callIdx >= 0 && callIdx < numPlayers && upCard) {
-        playerHands[dealer].push(upCard);
+      if (callIdx >= 0 && callIdx < numPlayers && physicalUpCard) {
+        playerHands[dealer].push(physicalUpCard);
         if (biddingPhase?.discard) {
           const discIdx = playerHands[dealer].indexOf(biddingPhase.discard);
           if (discIdx !== -1) {
@@ -300,7 +363,7 @@ export function validateDealGameplay(
       }
     }
 
-    let leadSeat = determineLeadSeat(unpackedDeal, ruleset?.loner_lead ?? "LEFT_OF_DEALER");
+    let leadSeat = determineLeadSeat(unpackedDeal, ruleset?.loner_lead ?? "LEFT_OF_DEALER", ruleset);
 
     tricks.forEach((trickCards, trickIdx) => {
       if (trickCards.length !== expectedCardsPerTrick) {
@@ -329,6 +392,19 @@ export function validateDealGameplay(
             seatIndex: playerSeat,
             card,
             message: `Seat ${playerSeat} played card ${card} in trick ${trickIdx + 1}, but is sitting out for this deal.`,
+          });
+        }
+
+        // Check illegal Benny (Joker) card play when ruleset.joker is disabled
+        if (isBenny(card) && !ruleset?.joker) {
+          violations.push({
+            code: "ILLEGAL_JOKER_CARD",
+            dealIndex,
+            trickIndex: trickIdx,
+            cardIndex: cardIdx,
+            seatIndex: playerSeat,
+            card,
+            message: `Seat ${playerSeat} played Benny (Joker) '${card}' in trick ${trickIdx + 1}, but ruleset.joker is not enabled.`,
           });
         }
 

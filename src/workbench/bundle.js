@@ -8914,6 +8914,7 @@ var EuchreNotation = (() => {
     getLeftBowerSuit: () => getLeftBowerSuit,
     getPlayerIndexInTrick: () => getPlayerIndexInTrick,
     getSitOutSeats: () => getSitOutSeats,
+    getUpcardSuit: () => getUpcardSuit,
     getWinnerIndex: () => getWinnerIndex,
     hashBaselineEgn: () => hashBaselineEgn,
     hashBaselineGame: () => hashBaselineGame,
@@ -8922,16 +8923,19 @@ var EuchreNotation = (() => {
     hashFullGame: () => hashFullGame,
     hashGame: () => hashGame,
     inferPlayerCards: () => inferPlayerCards,
+    isBenny: () => isBenny,
     isDeal: () => isDeal,
     isEGNFile: () => isEGNFile,
     isEgnFile: () => isEgnFile,
     isEmnFile: () => isEmnFile,
     isEmptyStructure: () => isEmptyStructure,
+    isGameComplete: () => isGameComplete,
     isGenericMatchFile: () => isGenericMatchFile,
     isOrder: () => isOrder,
     isPass: () => isPass,
     isSupportedEmnSchemaVersion: () => isSupportedEmnSchemaVersion,
     isSupportedSchemaVersion: () => isSupportedSchemaVersion,
+    normalizeCardId: () => normalizeCardId,
     packDeal: () => packDeal,
     packEgnFile: () => packEgnFile,
     packEmnFile: () => packEmnFile,
@@ -8950,10 +8954,10 @@ var EuchreNotation = (() => {
   });
 
   // src/version.ts
-  var SCHEMA_VERSION = "1.6";
-  var PACKAGE_VERSION = "1.6.9";
+  var SCHEMA_VERSION = "1.7";
+  var PACKAGE_VERSION = "1.7.0";
   var VERSION = SCHEMA_VERSION;
-  var SUPPORTED_SCHEMA_VERSION_RE = /^1\.[23456](?:\.\d+)?$/;
+  var SUPPORTED_SCHEMA_VERSION_RE = /^1\.[234567](?:\.\d+)?$/;
   function isSupportedSchemaVersion(version) {
     return SUPPORTED_SCHEMA_VERSION_RE.test(version);
   }
@@ -9405,15 +9409,16 @@ var EuchreNotation = (() => {
 
   // src/generated/validators.ts
   var validateEgn = validate10;
-  var schema11 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[23456](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/card" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
-  var pattern0 = new RegExp("^1\\.[23456](?:\\.\\d+)?$", "u");
+  var schema11 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[234567](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false }, "loner_requires_all_tricks": { "type": "boolean", "default": false, "description": "Loners must take all 5 tricks to score max points; losing even one trick results in a euchre." }, "super_euchre": { "type": "boolean", "default": false, "description": "If the defending team takes all 5 tricks, they score the same points as a loner march." }, "allow_low_no_trump": { "type": "boolean", "default": false, "description": "Allows an 'l' bid (Low No Trump), which plays like No Trump except 9s are high instead of Aces." }, "win_by_two": { "type": "boolean", "default": false, "description": "Game does not end until a team reaches winning_score and leads by at least two points. Ignored for non-winning-score games." }, "maker_must_take_one_more": { "type": "boolean", "default": false, "description": "The making team must take an additional trick (i.e. 4 instead of 3 in 5-trick games) to score 1 point; fewer tricks is a euchre." }, "dealer_bids_first": { "type": "boolean", "default": false, "description": "The dealer starts the bidding instead of seat 1 (left of dealer)." } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/upCard" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "upCard": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "description": "The turned-up card. A Benny (Joker) upcard is 'B' (always Spades) or 'Bs'/'Bh'/'Bd'/'Bc' when the dealer names the suit prior to looking at their hand. Every other occurrence of the Benny uses 'B'." }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
+  var pattern0 = new RegExp("^1\\.[234567](?:\\.\\d+)?$", "u");
   var pattern1 = new RegExp("^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$", "u");
-  var pattern2 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$", "u");
+  var pattern2 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "u");
   var pattern7 = new RegExp("^[A-Za-z0-9+/_-]*={0,2}$", "u");
   var func2 = Object.prototype.hasOwnProperty;
   var func3 = require_ucs2length().default;
   var formats0 = require_formats().fullFormats["date-time"];
   var formats2 = require_formats().fullFormats.date;
+  var pattern3 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$", "u");
   function validate11(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
     let vErrors = null;
     let errors = 0;
@@ -9431,7 +9436,7 @@ var EuchreNotation = (() => {
             const _errs2 = errors;
             if (errors === _errs2) {
               if (typeof data0 === "string") {
-                if (!pattern2.test(data0)) {
+                if (!pattern3.test(data0)) {
                   validate11.errors = [{ instancePath: instancePath + "/" + i0, schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' }];
                   return false;
                 }
@@ -9454,7 +9459,7 @@ var EuchreNotation = (() => {
     validate11.errors = vErrors;
     return errors === 0;
   }
-  var schema16 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
+  var schema16 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
   var pattern5 = new RegExp("^[0-9]+$", "u");
   function validate13(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
     let vErrors = null;
@@ -9516,7 +9521,7 @@ var EuchreNotation = (() => {
                             validate13.errors = [{ instancePath: instancePath + "/calls/" + i0, schemaPath: "#/properties/calls/items/type", keyword: "type", params: { type: "string" }, message: "must be string" }];
                             return false;
                           }
-                          if (!(data3 === "Pass" || data3 === "Order" || data3 === "p" || data3 === "o" || data3 === "s" || data3 === "h" || data3 === "d" || data3 === "c" || data3 === "n" || data3 === "x")) {
+                          if (!(data3 === "Pass" || data3 === "Order" || data3 === "p" || data3 === "o" || data3 === "s" || data3 === "h" || data3 === "d" || data3 === "c" || data3 === "n" || data3 === "l" || data3 === "x")) {
                             validate13.errors = [{ instancePath: instancePath + "/calls/" + i0, schemaPath: "#/properties/calls/items/enum", keyword: "enum", params: { allowedValues: schema16.properties.calls.items.enum }, message: "must be equal to one of the allowed values" }];
                             return false;
                           }
@@ -9565,7 +9570,7 @@ var EuchreNotation = (() => {
                         const _errs14 = errors;
                         if (errors === _errs14) {
                           if (typeof data6 === "string") {
-                            if (!pattern2.test(data6)) {
+                            if (!pattern3.test(data6)) {
                               validate13.errors = [{ instancePath: instancePath + "/discard", schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' }];
                               return false;
                             }
@@ -10149,7 +10154,7 @@ var EuchreNotation = (() => {
                 if (errors === _errs4) {
                   if (typeof data1 === "string") {
                     if (!pattern0.test(data1)) {
-                      validate10.errors = [{ instancePath: instancePath + "/version", schemaPath: "#/properties/version/pattern", keyword: "pattern", params: { pattern: "^1\\.[23456](?:\\.\\d+)?$" }, message: 'must match pattern "^1\\.[23456](?:\\.\\d+)?$"' }];
+                      validate10.errors = [{ instancePath: instancePath + "/version", schemaPath: "#/properties/version/pattern", keyword: "pattern", params: { pattern: "^1\\.[234567](?:\\.\\d+)?$" }, message: 'must match pattern "^1\\.[234567](?:\\.\\d+)?$"' }];
                       return false;
                     }
                   } else {
@@ -11153,6 +11158,78 @@ var EuchreNotation = (() => {
                                                                                   } else {
                                                                                     var valid18 = true;
                                                                                   }
+                                                                                  if (valid18) {
+                                                                                    if (data21.loner_requires_all_tricks !== void 0) {
+                                                                                      const _errs105 = errors;
+                                                                                      if (typeof data21.loner_requires_all_tricks !== "boolean") {
+                                                                                        validate10.errors = [{ instancePath: instancePath + "/metadata/ruleset/loner_requires_all_tricks", schemaPath: "#/properties/metadata/properties/ruleset/properties/loner_requires_all_tricks/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                        return false;
+                                                                                      }
+                                                                                      var valid18 = _errs105 === errors;
+                                                                                    } else {
+                                                                                      var valid18 = true;
+                                                                                    }
+                                                                                    if (valid18) {
+                                                                                      if (data21.super_euchre !== void 0) {
+                                                                                        const _errs107 = errors;
+                                                                                        if (typeof data21.super_euchre !== "boolean") {
+                                                                                          validate10.errors = [{ instancePath: instancePath + "/metadata/ruleset/super_euchre", schemaPath: "#/properties/metadata/properties/ruleset/properties/super_euchre/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                          return false;
+                                                                                        }
+                                                                                        var valid18 = _errs107 === errors;
+                                                                                      } else {
+                                                                                        var valid18 = true;
+                                                                                      }
+                                                                                      if (valid18) {
+                                                                                        if (data21.allow_low_no_trump !== void 0) {
+                                                                                          const _errs109 = errors;
+                                                                                          if (typeof data21.allow_low_no_trump !== "boolean") {
+                                                                                            validate10.errors = [{ instancePath: instancePath + "/metadata/ruleset/allow_low_no_trump", schemaPath: "#/properties/metadata/properties/ruleset/properties/allow_low_no_trump/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                            return false;
+                                                                                          }
+                                                                                          var valid18 = _errs109 === errors;
+                                                                                        } else {
+                                                                                          var valid18 = true;
+                                                                                        }
+                                                                                        if (valid18) {
+                                                                                          if (data21.win_by_two !== void 0) {
+                                                                                            const _errs111 = errors;
+                                                                                            if (typeof data21.win_by_two !== "boolean") {
+                                                                                              validate10.errors = [{ instancePath: instancePath + "/metadata/ruleset/win_by_two", schemaPath: "#/properties/metadata/properties/ruleset/properties/win_by_two/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                              return false;
+                                                                                            }
+                                                                                            var valid18 = _errs111 === errors;
+                                                                                          } else {
+                                                                                            var valid18 = true;
+                                                                                          }
+                                                                                          if (valid18) {
+                                                                                            if (data21.maker_must_take_one_more !== void 0) {
+                                                                                              const _errs113 = errors;
+                                                                                              if (typeof data21.maker_must_take_one_more !== "boolean") {
+                                                                                                validate10.errors = [{ instancePath: instancePath + "/metadata/ruleset/maker_must_take_one_more", schemaPath: "#/properties/metadata/properties/ruleset/properties/maker_must_take_one_more/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                                return false;
+                                                                                              }
+                                                                                              var valid18 = _errs113 === errors;
+                                                                                            } else {
+                                                                                              var valid18 = true;
+                                                                                            }
+                                                                                            if (valid18) {
+                                                                                              if (data21.dealer_bids_first !== void 0) {
+                                                                                                const _errs115 = errors;
+                                                                                                if (typeof data21.dealer_bids_first !== "boolean") {
+                                                                                                  validate10.errors = [{ instancePath: instancePath + "/metadata/ruleset/dealer_bids_first", schemaPath: "#/properties/metadata/properties/ruleset/properties/dealer_bids_first/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                                  return false;
+                                                                                                }
+                                                                                                var valid18 = _errs115 === errors;
+                                                                                              } else {
+                                                                                                var valid18 = true;
+                                                                                              }
+                                                                                            }
+                                                                                          }
+                                                                                        }
+                                                                                      }
+                                                                                    }
+                                                                                  }
                                                                                 }
                                                                               }
                                                                             }
@@ -11200,27 +11277,27 @@ var EuchreNotation = (() => {
                 }
                 if (valid0) {
                   if (data.deals !== void 0) {
-                    let data41 = data.deals;
-                    const _errs105 = errors;
-                    if (errors === _errs105) {
-                      if (Array.isArray(data41)) {
-                        if (data41.length > 100) {
+                    let data47 = data.deals;
+                    const _errs117 = errors;
+                    if (errors === _errs117) {
+                      if (Array.isArray(data47)) {
+                        if (data47.length > 100) {
                           validate10.errors = [{ instancePath: instancePath + "/deals", schemaPath: "#/properties/deals/maxItems", keyword: "maxItems", params: { limit: 100 }, message: "must NOT have more than 100 items" }];
                           return false;
                         } else {
                           var valid19 = true;
-                          const len5 = data41.length;
+                          const len5 = data47.length;
                           for (let i5 = 0; i5 < len5; i5++) {
-                            let data42 = data41[i5];
-                            const _errs107 = errors;
-                            const _errs108 = errors;
+                            let data48 = data47[i5];
+                            const _errs119 = errors;
+                            const _errs120 = errors;
                             let valid20 = false;
                             let passing1 = null;
-                            const _errs109 = errors;
-                            if (errors === _errs109) {
-                              if (data42 && typeof data42 == "object" && !Array.isArray(data42)) {
+                            const _errs121 = errors;
+                            if (errors === _errs121) {
+                              if (data48 && typeof data48 == "object" && !Array.isArray(data48)) {
                                 let missing7;
-                                if (data42.dealNumber === void 0 && (missing7 = "dealNumber") || data42.initialState === void 0 && (missing7 = "initialState") || data42.phases === void 0 && (missing7 = "phases")) {
+                                if (data48.dealNumber === void 0 && (missing7 = "dealNumber") || data48.initialState === void 0 && (missing7 = "initialState") || data48.phases === void 0 && (missing7 = "phases")) {
                                   const err32 = { instancePath: instancePath + "/deals/" + i5, schemaPath: "#/properties/deals/items/oneOf/0/required", keyword: "required", params: { missingProperty: missing7 }, message: "must have required property '" + missing7 + "'" };
                                   if (vErrors === null) {
                                     vErrors = [err32];
@@ -11229,8 +11306,8 @@ var EuchreNotation = (() => {
                                   }
                                   errors++;
                                 } else {
-                                  const _errs111 = errors;
-                                  for (const key5 in data42) {
+                                  const _errs123 = errors;
+                                  for (const key5 in data48) {
                                     if (!(key5 === "dealNumber" || key5 === "initialState" || key5 === "phases" || key5 === "alternativeLines")) {
                                       const err33 = { instancePath: instancePath + "/deals/" + i5, schemaPath: "#/properties/deals/items/oneOf/0/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key5 }, message: "must NOT have additional properties" };
                                       if (vErrors === null) {
@@ -11242,11 +11319,11 @@ var EuchreNotation = (() => {
                                       break;
                                     }
                                   }
-                                  if (_errs111 === errors) {
-                                    if (data42.dealNumber !== void 0) {
-                                      let data43 = data42.dealNumber;
-                                      const _errs112 = errors;
-                                      if (!(typeof data43 == "number" && (!(data43 % 1) && !isNaN(data43)) && isFinite(data43))) {
+                                  if (_errs123 === errors) {
+                                    if (data48.dealNumber !== void 0) {
+                                      let data49 = data48.dealNumber;
+                                      const _errs124 = errors;
+                                      if (!(typeof data49 == "number" && (!(data49 % 1) && !isNaN(data49)) && isFinite(data49))) {
                                         const err34 = { instancePath: instancePath + "/deals/" + i5 + "/dealNumber", schemaPath: "#/properties/deals/items/oneOf/0/properties/dealNumber/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
                                         if (vErrors === null) {
                                           vErrors = [err34];
@@ -11255,9 +11332,9 @@ var EuchreNotation = (() => {
                                         }
                                         errors++;
                                       }
-                                      if (errors === _errs112) {
-                                        if (typeof data43 == "number" && isFinite(data43)) {
-                                          if (data43 < 0 || isNaN(data43)) {
+                                      if (errors === _errs124) {
+                                        if (typeof data49 == "number" && isFinite(data49)) {
+                                          if (data49 < 0 || isNaN(data49)) {
                                             const err35 = { instancePath: instancePath + "/deals/" + i5 + "/dealNumber", schemaPath: "#/properties/deals/items/oneOf/0/properties/dealNumber/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
                                             if (vErrors === null) {
                                               vErrors = [err35];
@@ -11268,18 +11345,18 @@ var EuchreNotation = (() => {
                                           }
                                         }
                                       }
-                                      var valid21 = _errs112 === errors;
+                                      var valid21 = _errs124 === errors;
                                     } else {
                                       var valid21 = true;
                                     }
                                     if (valid21) {
-                                      if (data42.initialState !== void 0) {
-                                        let data44 = data42.initialState;
-                                        const _errs114 = errors;
-                                        if (errors === _errs114) {
-                                          if (data44 && typeof data44 == "object" && !Array.isArray(data44)) {
+                                      if (data48.initialState !== void 0) {
+                                        let data50 = data48.initialState;
+                                        const _errs126 = errors;
+                                        if (errors === _errs126) {
+                                          if (data50 && typeof data50 == "object" && !Array.isArray(data50)) {
                                             let missing8;
-                                            if (data44.dealer === void 0 && (missing8 = "dealer") || data44.upCard === void 0 && (missing8 = "upCard")) {
+                                            if (data50.dealer === void 0 && (missing8 = "dealer") || data50.upCard === void 0 && (missing8 = "upCard")) {
                                               const err36 = { instancePath: instancePath + "/deals/" + i5 + "/initialState", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/required", keyword: "required", params: { missingProperty: missing8 }, message: "must have required property '" + missing8 + "'" };
                                               if (vErrors === null) {
                                                 vErrors = [err36];
@@ -11288,8 +11365,8 @@ var EuchreNotation = (() => {
                                               }
                                               errors++;
                                             } else {
-                                              const _errs116 = errors;
-                                              for (const key6 in data44) {
+                                              const _errs128 = errors;
+                                              for (const key6 in data50) {
                                                 if (!(key6 === "dealer" || key6 === "upCard" || key6 === "playerCards")) {
                                                   const err37 = { instancePath: instancePath + "/deals/" + i5 + "/initialState", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key6 }, message: "must NOT have additional properties" };
                                                   if (vErrors === null) {
@@ -11301,11 +11378,11 @@ var EuchreNotation = (() => {
                                                   break;
                                                 }
                                               }
-                                              if (_errs116 === errors) {
-                                                if (data44.dealer !== void 0) {
-                                                  let data45 = data44.dealer;
-                                                  const _errs117 = errors;
-                                                  if (!(typeof data45 == "number" && (!(data45 % 1) && !isNaN(data45)) && isFinite(data45))) {
+                                              if (_errs128 === errors) {
+                                                if (data50.dealer !== void 0) {
+                                                  let data51 = data50.dealer;
+                                                  const _errs129 = errors;
+                                                  if (!(typeof data51 == "number" && (!(data51 % 1) && !isNaN(data51)) && isFinite(data51))) {
                                                     const err38 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/dealer", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/dealer/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
                                                     if (vErrors === null) {
                                                       vErrors = [err38];
@@ -11314,9 +11391,9 @@ var EuchreNotation = (() => {
                                                     }
                                                     errors++;
                                                   }
-                                                  if (errors === _errs117) {
-                                                    if (typeof data45 == "number" && isFinite(data45)) {
-                                                      if (data45 > 9 || isNaN(data45)) {
+                                                  if (errors === _errs129) {
+                                                    if (typeof data51 == "number" && isFinite(data51)) {
+                                                      if (data51 > 9 || isNaN(data51)) {
                                                         const err39 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/dealer", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/dealer/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" };
                                                         if (vErrors === null) {
                                                           vErrors = [err39];
@@ -11325,7 +11402,7 @@ var EuchreNotation = (() => {
                                                         }
                                                         errors++;
                                                       } else {
-                                                        if (data45 < 0 || isNaN(data45)) {
+                                                        if (data51 < 0 || isNaN(data51)) {
                                                           const err40 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/dealer", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/dealer/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
                                                           if (vErrors === null) {
                                                             vErrors = [err40];
@@ -11337,19 +11414,19 @@ var EuchreNotation = (() => {
                                                       }
                                                     }
                                                   }
-                                                  var valid22 = _errs117 === errors;
+                                                  var valid22 = _errs129 === errors;
                                                 } else {
                                                   var valid22 = true;
                                                 }
                                                 if (valid22) {
-                                                  if (data44.upCard !== void 0) {
-                                                    let data46 = data44.upCard;
-                                                    const _errs119 = errors;
-                                                    const _errs120 = errors;
-                                                    if (errors === _errs120) {
-                                                      if (typeof data46 === "string") {
-                                                        if (!pattern2.test(data46)) {
-                                                          const err41 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' };
+                                                  if (data50.upCard !== void 0) {
+                                                    let data52 = data50.upCard;
+                                                    const _errs131 = errors;
+                                                    const _errs132 = errors;
+                                                    if (errors === _errs132) {
+                                                      if (typeof data52 === "string") {
+                                                        if (!pattern2.test(data52)) {
+                                                          const err41 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/upCard/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$"' };
                                                           if (vErrors === null) {
                                                             vErrors = [err41];
                                                           } else {
@@ -11358,7 +11435,7 @@ var EuchreNotation = (() => {
                                                           errors++;
                                                         }
                                                       } else {
-                                                        const err42 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/card/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                                                        const err42 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/upCard/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                                                         if (vErrors === null) {
                                                           vErrors = [err42];
                                                         } else {
@@ -11367,17 +11444,17 @@ var EuchreNotation = (() => {
                                                         errors++;
                                                       }
                                                     }
-                                                    var valid22 = _errs119 === errors;
+                                                    var valid22 = _errs131 === errors;
                                                   } else {
                                                     var valid22 = true;
                                                   }
                                                   if (valid22) {
-                                                    if (data44.playerCards !== void 0) {
-                                                      let data47 = data44.playerCards;
-                                                      const _errs122 = errors;
-                                                      if (errors === _errs122) {
-                                                        if (Array.isArray(data47)) {
-                                                          if (data47.length > 10) {
+                                                    if (data50.playerCards !== void 0) {
+                                                      let data53 = data50.playerCards;
+                                                      const _errs134 = errors;
+                                                      if (errors === _errs134) {
+                                                        if (Array.isArray(data53)) {
+                                                          if (data53.length > 10) {
                                                             const err43 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/playerCards", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/playerCards/maxItems", keyword: "maxItems", params: { limit: 10 }, message: "must NOT have more than 10 items" };
                                                             if (vErrors === null) {
                                                               vErrors = [err43];
@@ -11387,14 +11464,14 @@ var EuchreNotation = (() => {
                                                             errors++;
                                                           } else {
                                                             var valid24 = true;
-                                                            const len6 = data47.length;
+                                                            const len6 = data53.length;
                                                             for (let i6 = 0; i6 < len6; i6++) {
-                                                              const _errs124 = errors;
-                                                              if (!validate11(data47[i6], { instancePath: instancePath + "/deals/" + i5 + "/initialState/playerCards/" + i6, parentData: data47, parentDataProperty: i6, rootData })) {
+                                                              const _errs136 = errors;
+                                                              if (!validate11(data53[i6], { instancePath: instancePath + "/deals/" + i5 + "/initialState/playerCards/" + i6, parentData: data53, parentDataProperty: i6, rootData })) {
                                                                 vErrors = vErrors === null ? validate11.errors : vErrors.concat(validate11.errors);
                                                                 errors = vErrors.length;
                                                               }
-                                                              var valid24 = _errs124 === errors;
+                                                              var valid24 = _errs136 === errors;
                                                               if (!valid24) {
                                                                 break;
                                                               }
@@ -11410,7 +11487,7 @@ var EuchreNotation = (() => {
                                                           errors++;
                                                         }
                                                       }
-                                                      var valid22 = _errs122 === errors;
+                                                      var valid22 = _errs134 === errors;
                                                     } else {
                                                       var valid22 = true;
                                                     }
@@ -11428,17 +11505,17 @@ var EuchreNotation = (() => {
                                             errors++;
                                           }
                                         }
-                                        var valid21 = _errs114 === errors;
+                                        var valid21 = _errs126 === errors;
                                       } else {
                                         var valid21 = true;
                                       }
                                       if (valid21) {
-                                        if (data42.phases !== void 0) {
-                                          let data49 = data42.phases;
-                                          const _errs125 = errors;
-                                          if (errors === _errs125) {
-                                            if (Array.isArray(data49)) {
-                                              if (data49.length > 2) {
+                                        if (data48.phases !== void 0) {
+                                          let data55 = data48.phases;
+                                          const _errs137 = errors;
+                                          if (errors === _errs137) {
+                                            if (Array.isArray(data55)) {
+                                              if (data55.length > 2) {
                                                 const err46 = { instancePath: instancePath + "/deals/" + i5 + "/phases", schemaPath: "#/properties/deals/items/oneOf/0/properties/phases/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
                                                 if (vErrors === null) {
                                                   vErrors = [err46];
@@ -11447,7 +11524,7 @@ var EuchreNotation = (() => {
                                                 }
                                                 errors++;
                                               } else {
-                                                if (data49.length < 0) {
+                                                if (data55.length < 0) {
                                                   const err47 = { instancePath: instancePath + "/deals/" + i5 + "/phases", schemaPath: "#/properties/deals/items/oneOf/0/properties/phases/minItems", keyword: "minItems", params: { limit: 0 }, message: "must NOT have fewer than 0 items" };
                                                   if (vErrors === null) {
                                                     vErrors = [err47];
@@ -11457,29 +11534,29 @@ var EuchreNotation = (() => {
                                                   errors++;
                                                 } else {
                                                   var valid25 = true;
-                                                  const len7 = data49.length;
+                                                  const len7 = data55.length;
                                                   for (let i7 = 0; i7 < len7; i7++) {
-                                                    let data50 = data49[i7];
-                                                    const _errs127 = errors;
-                                                    const _errs128 = errors;
+                                                    let data56 = data55[i7];
+                                                    const _errs139 = errors;
+                                                    const _errs140 = errors;
                                                     let valid26 = false;
                                                     let passing2 = null;
-                                                    const _errs129 = errors;
-                                                    if (!validate13(data50, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data49, parentDataProperty: i7, rootData })) {
+                                                    const _errs141 = errors;
+                                                    if (!validate13(data56, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data55, parentDataProperty: i7, rootData })) {
                                                       vErrors = vErrors === null ? validate13.errors : vErrors.concat(validate13.errors);
                                                       errors = vErrors.length;
                                                     }
-                                                    var _valid4 = _errs129 === errors;
+                                                    var _valid4 = _errs141 === errors;
                                                     if (_valid4) {
                                                       valid26 = true;
                                                       passing2 = 0;
                                                     }
-                                                    const _errs130 = errors;
-                                                    if (!validate16(data50, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data49, parentDataProperty: i7, rootData })) {
+                                                    const _errs142 = errors;
+                                                    if (!validate16(data56, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data55, parentDataProperty: i7, rootData })) {
                                                       vErrors = vErrors === null ? validate16.errors : vErrors.concat(validate16.errors);
                                                       errors = vErrors.length;
                                                     }
-                                                    var _valid4 = _errs130 === errors;
+                                                    var _valid4 = _errs142 === errors;
                                                     if (_valid4 && valid26) {
                                                       valid26 = false;
                                                       passing2 = [passing2, 1];
@@ -11498,16 +11575,16 @@ var EuchreNotation = (() => {
                                                       }
                                                       errors++;
                                                     } else {
-                                                      errors = _errs128;
+                                                      errors = _errs140;
                                                       if (vErrors !== null) {
-                                                        if (_errs128) {
-                                                          vErrors.length = _errs128;
+                                                        if (_errs140) {
+                                                          vErrors.length = _errs140;
                                                         } else {
                                                           vErrors = null;
                                                         }
                                                       }
                                                     }
-                                                    var valid25 = _errs127 === errors;
+                                                    var valid25 = _errs139 === errors;
                                                     if (!valid25) {
                                                       break;
                                                     }
@@ -11524,17 +11601,17 @@ var EuchreNotation = (() => {
                                               errors++;
                                             }
                                           }
-                                          var valid21 = _errs125 === errors;
+                                          var valid21 = _errs137 === errors;
                                         } else {
                                           var valid21 = true;
                                         }
                                         if (valid21) {
-                                          if (data42.alternativeLines !== void 0) {
-                                            let data51 = data42.alternativeLines;
-                                            const _errs131 = errors;
-                                            if (errors === _errs131) {
-                                              if (Array.isArray(data51)) {
-                                                if (data51.length > 50) {
+                                          if (data48.alternativeLines !== void 0) {
+                                            let data57 = data48.alternativeLines;
+                                            const _errs143 = errors;
+                                            if (errors === _errs143) {
+                                              if (Array.isArray(data57)) {
+                                                if (data57.length > 50) {
                                                   const err50 = { instancePath: instancePath + "/deals/" + i5 + "/alternativeLines", schemaPath: "#/properties/deals/items/oneOf/0/properties/alternativeLines/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" };
                                                   if (vErrors === null) {
                                                     vErrors = [err50];
@@ -11544,14 +11621,14 @@ var EuchreNotation = (() => {
                                                   errors++;
                                                 } else {
                                                   var valid27 = true;
-                                                  const len8 = data51.length;
+                                                  const len8 = data57.length;
                                                   for (let i8 = 0; i8 < len8; i8++) {
-                                                    const _errs133 = errors;
-                                                    if (!validate19(data51[i8], { instancePath: instancePath + "/deals/" + i5 + "/alternativeLines/" + i8, parentData: data51, parentDataProperty: i8, rootData })) {
+                                                    const _errs145 = errors;
+                                                    if (!validate19(data57[i8], { instancePath: instancePath + "/deals/" + i5 + "/alternativeLines/" + i8, parentData: data57, parentDataProperty: i8, rootData })) {
                                                       vErrors = vErrors === null ? validate19.errors : vErrors.concat(validate19.errors);
                                                       errors = vErrors.length;
                                                     }
-                                                    var valid27 = _errs133 === errors;
+                                                    var valid27 = _errs145 === errors;
                                                     if (!valid27) {
                                                       break;
                                                     }
@@ -11567,7 +11644,7 @@ var EuchreNotation = (() => {
                                                 errors++;
                                               }
                                             }
-                                            var valid21 = _errs131 === errors;
+                                            var valid21 = _errs143 === errors;
                                           } else {
                                             var valid21 = true;
                                           }
@@ -11586,15 +11663,15 @@ var EuchreNotation = (() => {
                                 errors++;
                               }
                             }
-                            var _valid3 = _errs109 === errors;
+                            var _valid3 = _errs121 === errors;
                             if (_valid3) {
                               valid20 = true;
                               passing1 = 0;
                             }
-                            const _errs134 = errors;
-                            if (errors === _errs134) {
-                              if (typeof data42 === "string") {
-                                if (!pattern7.test(data42)) {
+                            const _errs146 = errors;
+                            if (errors === _errs146) {
+                              if (typeof data48 === "string") {
+                                if (!pattern7.test(data48)) {
                                   const err53 = { instancePath: instancePath + "/deals/" + i5, schemaPath: "#/properties/deals/items/oneOf/1/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9+/_-]*={0,2}$" }, message: 'must match pattern "^[A-Za-z0-9+/_-]*={0,2}$"' };
                                   if (vErrors === null) {
                                     vErrors = [err53];
@@ -11613,7 +11690,7 @@ var EuchreNotation = (() => {
                                 errors++;
                               }
                             }
-                            var _valid3 = _errs134 === errors;
+                            var _valid3 = _errs146 === errors;
                             if (_valid3 && valid20) {
                               valid20 = false;
                               passing1 = [passing1, 1];
@@ -11634,16 +11711,16 @@ var EuchreNotation = (() => {
                               validate10.errors = vErrors;
                               return false;
                             } else {
-                              errors = _errs108;
+                              errors = _errs120;
                               if (vErrors !== null) {
-                                if (_errs108) {
-                                  vErrors.length = _errs108;
+                                if (_errs120) {
+                                  vErrors.length = _errs120;
                                 } else {
                                   vErrors = null;
                                 }
                               }
                             }
-                            var valid19 = _errs107 === errors;
+                            var valid19 = _errs119 === errors;
                             if (!valid19) {
                               break;
                             }
@@ -11654,7 +11731,7 @@ var EuchreNotation = (() => {
                         return false;
                       }
                     }
-                    var valid0 = _errs105 === errors;
+                    var valid0 = _errs117 === errors;
                   } else {
                     var valid0 = true;
                   }
@@ -11689,7 +11766,7 @@ var EuchreNotation = (() => {
             const _errs2 = errors;
             if (errors === _errs2) {
               if (typeof data0 === "string") {
-                if (!pattern2.test(data0)) {
+                if (!pattern3.test(data0)) {
                   validate24.errors = [{ instancePath: instancePath + "/" + i0, schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' }];
                   return false;
                 }
@@ -11772,7 +11849,7 @@ var EuchreNotation = (() => {
                             validate26.errors = [{ instancePath: instancePath + "/calls/" + i0, schemaPath: "#/properties/calls/items/type", keyword: "type", params: { type: "string" }, message: "must be string" }];
                             return false;
                           }
-                          if (!(data3 === "Pass" || data3 === "Order" || data3 === "p" || data3 === "o" || data3 === "s" || data3 === "h" || data3 === "d" || data3 === "c" || data3 === "n" || data3 === "x")) {
+                          if (!(data3 === "Pass" || data3 === "Order" || data3 === "p" || data3 === "o" || data3 === "s" || data3 === "h" || data3 === "d" || data3 === "c" || data3 === "n" || data3 === "l" || data3 === "x")) {
                             validate26.errors = [{ instancePath: instancePath + "/calls/" + i0, schemaPath: "#/properties/calls/items/enum", keyword: "enum", params: { allowedValues: schema16.properties.calls.items.enum }, message: "must be equal to one of the allowed values" }];
                             return false;
                           }
@@ -11821,7 +11898,7 @@ var EuchreNotation = (() => {
                         const _errs14 = errors;
                         if (errors === _errs14) {
                           if (typeof data6 === "string") {
-                            if (!pattern2.test(data6)) {
+                            if (!pattern3.test(data6)) {
                               validate26.errors = [{ instancePath: instancePath + "/discard", schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' }];
                               return false;
                             }
@@ -12454,11 +12531,11 @@ var EuchreNotation = (() => {
                             if (errors === _errs10) {
                               if (typeof data3 === "string") {
                                 if (!pattern2.test(data3)) {
-                                  validate23.errors = [{ instancePath: instancePath + "/initialState/upCard", schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' }];
+                                  validate23.errors = [{ instancePath: instancePath + "/initialState/upCard", schemaPath: "#/definitions/upCard/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$"' }];
                                   return false;
                                 }
                               } else {
-                                validate23.errors = [{ instancePath: instancePath + "/initialState/upCard", schemaPath: "#/definitions/card/type", keyword: "type", params: { type: "string" }, message: "must be string" }];
+                                validate23.errors = [{ instancePath: instancePath + "/initialState/upCard", schemaPath: "#/definitions/upCard/type", keyword: "type", params: { type: "string" }, message: "must be string" }];
                                 return false;
                               }
                             }
@@ -12674,7 +12751,7 @@ var EuchreNotation = (() => {
   init_bitpacker();
 
   // src/proto-schemas.ts
-  var COMMON_PROTO_SCHEMA = 'syntax = "proto3";\n\npackage egn;\n\nmessage Ruleset {\n  optional bool std = 1;\n  optional int32 min_rank = 2;\n  optional int32 winning_score = 3;\n  optional bool canadian = 4;\n\n  enum LonerLead {\n    LEFT_OF_DEALER = 0;\n    LEFT_OF_LONER = 1;\n  }\n  optional LonerLead loner_lead = 5;\n\n  optional bool farmers = 6;\n  optional bool partners_best = 7;\n  optional bool go_under = 8;\n  optional bool joker = 9;\n  optional bool allow_no_trump = 10;\n  optional bool fast_break = 11;\n  optional bool four_trick_tokens = 12;\n  optional int32 loner_march_score = 13;\n  optional int32 loner_euchred_score = 14;\n  optional bool defend_alone = 15;\n  optional int32 num_players = 16;\n  optional int32 num_deals = 17;\n}\n\nmessage Metadata {\n  optional string game_id = 1;\n  optional string title = 2;\n  optional string description = 3;\n  repeated Player players = 4;\n  repeated int32 initial_score = 5;\n  repeated int32 final_score = 8;\n  optional string date = 6; // ISO 8601 formatted date-time string\n  Ruleset ruleset = 7;\n  repeated string team_names = 9;\n}\n\nmessage Player {\n  oneof player {\n    string name = 1;\n    PlayerWithId player_with_id = 2;\n  }\n}\n\nmessage PlayerWithId {\n  string name = 1;\n  repeated Id ids = 2;\n}\n\nmessage MatchPlayer {\n  string id = 1;\n  string name = 2;\n  repeated Id player_ids = 3;\n}\n\nmessage Id {\n  string id = 1;\n  string source = 2;\n}\n';
+  var COMMON_PROTO_SCHEMA = 'syntax = "proto3";\n\npackage egn;\n\nmessage Ruleset {\n  optional bool std = 1;\n  optional int32 min_rank = 2;\n  optional int32 winning_score = 3;\n  optional bool canadian = 4;\n\n  enum LonerLead {\n    LEFT_OF_DEALER = 0;\n    LEFT_OF_LONER = 1;\n  }\n  optional LonerLead loner_lead = 5;\n\n  optional bool farmers = 6;\n  optional bool partners_best = 7;\n  optional bool go_under = 8;\n  optional bool joker = 9;\n  optional bool allow_no_trump = 10;\n  optional bool fast_break = 11;\n  optional bool four_trick_tokens = 12;\n  optional int32 loner_march_score = 13;\n  optional int32 loner_euchred_score = 14;\n  optional bool defend_alone = 15;\n  optional int32 num_players = 16;\n  optional int32 num_deals = 17;\n  optional bool loner_requires_all_tricks = 18;\n  optional bool super_euchre = 19;\n  optional bool allow_low_no_trump = 20;\n  optional bool win_by_two = 21;\n  optional bool maker_must_take_one_more = 22;\n  optional bool dealer_bids_first = 23;\n}\n\nmessage Metadata {\n  optional string game_id = 1;\n  optional string title = 2;\n  optional string description = 3;\n  repeated Player players = 4;\n  repeated int32 initial_score = 5;\n  repeated int32 final_score = 8;\n  optional string date = 6; // ISO 8601 formatted date-time string\n  Ruleset ruleset = 7;\n  repeated string team_names = 9;\n}\n\nmessage Player {\n  oneof player {\n    string name = 1;\n    PlayerWithId player_with_id = 2;\n  }\n}\n\nmessage PlayerWithId {\n  string name = 1;\n  repeated Id ids = 2;\n}\n\nmessage MatchPlayer {\n  string id = 1;\n  string name = 2;\n  repeated Id player_ids = 3;\n}\n\nmessage Id {\n  string id = 1;\n  string source = 2;\n}\n';
   var CONDENSED_PROTO_SCHEMA = 'syntax = "proto3";\n\npackage egn;\n\nimport "egn-common.proto";\n\nmessage EgnFile {\n  string file_type = 1; // Constant: "Euchre Game Notation"\n  string version = 2;\n  Metadata metadata = 3;\n  repeated string deals = 4; // Array of Base64/Base64URL encoded condensed representation of the deals\n}\n';
   var EXPANDED_PROTO_SCHEMA = 'syntax = "proto3";\n\npackage egn;\n\nimport "egn-common.proto";\n\nmessage CardList {\n  repeated string cards = 1;\n}\n\nmessage AnnotationList {\n  repeated string texts = 1;\n}\n\nmessage InitialState {\n  optional int32 dealer = 1;\n  optional string up_card = 2;\n  repeated CardList playerCards = 4;\n}\n\nmessage BiddingPhase {\n  optional int32 phase_number = 1;\n  repeated string calls = 2;\n  optional bool is_alone = 3;\n  optional int32 alone_defender = 4; // Seat index defending alone against loner, or -1 if none\n  optional string discard = 5;\n\n  message CardExchange {\n    optional int32 sender = 1;\n    optional int32 receiver = 2;\n    repeated string cards = 3;\n  }\n  repeated CardExchange cardExchanges = 6;\n\n  map<int32, AnnotationList> callAnnotations = 7;\n}\n\nmessage TrickPlayPhase {\n  optional int32 phase_number = 1;\n\n  message Trick {\n    repeated string cards = 1;\n  }\n  repeated Trick tricks = 3;\n\n  map<int32, AnnotationList> playAnnotations = 4;\n}\n\nmessage Phase {\n  oneof phase {\n    BiddingPhase bidding = 1;\n    TrickPlayPhase play = 2;\n  }\n}\n\nmessage AlternativeLine {\n  optional int32 branch_index = 1;\n  repeated Phase phases = 2;\n}\n\nmessage Deal {\n  optional int32 deal_number = 1;\n  InitialState initial_state = 2;\n  repeated Phase phases = 3;\n  repeated AlternativeLine alternative_lines = 4;\n}\n\nmessage EgnFile {\n  optional string file_type = 1; // Constant: "Euchre Game Notation"\n  optional string version = 2;\n  Metadata metadata = 3;\n  repeated Deal deals = 4; // Expanded array of deals\n}\n';
   var EMN_PROTO_SCHEMA = 'syntax = "proto3";\n\npackage egn;\n\nimport "egn-common.proto";\n\nmessage MatchFormat {\n  enum MatchType {\n    BEST_OF_N = 0;\n    PROGRESSIVE = 1;\n    ROUND_ROBIN = 2;\n    CUSTOM = 3;\n    FIXED_GAMES = 4;\n    TARGET_SCORE = 5;\n    ELIMINATION = 6;\n    SWISS = 7;\n    TIMED = 8;\n    SINGLE_GAME = 9;\n    DUPLICATE = 10;\n  }\n  MatchType type = 1;\n  optional int32 target = 2;\n  map<string, string> parameters = 3;\n}\n\nmessage MatchResult {\n  enum Status {\n    COMPLETED = 0;\n    IN_PROGRESS = 1;\n    FORFEIT = 2;\n    DRAW = 3;\n  }\n  Status status = 1;\n  repeated string winner = 2; // Winning player ID(s) or team key\n  map<string, double> scores = 3; // Player ID / team key -> score metric\n}\n\nmessage MatchTeam {\n  string id = 1;\n  string name = 2;\n  repeated string player_ids = 3;\n  optional string color = 4;\n}\n\nmessage MatchMetadata {\n  optional string match_id = 1;\n  optional string title = 2;\n  optional string description = 3;\n  repeated MatchPlayer players = 4;\n  optional string date = 5;\n  MatchFormat match_format = 6;\n  MatchResult result = 7;\n  repeated MatchTeam teams = 8;\n}\n\nmessage GameEntry {\n  int32 game_index = 1;\n  repeated string players_override = 2; // Exactly 4 player ID references mapping to seats (0: North, 1: East, 2: South, 3: West)\n  oneof game_data {\n    string egn_json = 3;          // Stringified JSON EGN\n    bytes egn_protobuf_bytes = 4; // Serialized Protobuf EGN\n  }\n}\n\nmessage MatchFile {\n  string file_type = 1; // "Euchre Match Notation"\n  string version = 2;\n  MatchMetadata metadata = 3;\n  repeated GameEntry games = 4;\n}\n';
@@ -13158,38 +13235,49 @@ var EuchreNotation = (() => {
   // src/engine/rules.ts
   var isPass = (c) => c === "Pass" || c === "p";
   var isOrder = (c) => c === "Order" || c === "o";
+  var isBenny = (card) => Boolean(card && (card === "B" || /^B[shdc]$/i.test(card)));
+  var normalizeCardId = (card) => isBenny(card) ? "B" : card;
+  function getUpcardSuit(upCard) {
+    if (!upCard) return null;
+    if (upCard === "B") return "s";
+    if (/^B[shdc]$/i.test(upCard)) return upCard[1].toLowerCase();
+    if (upCard.length >= 2) return upCard[1].toLowerCase();
+    return null;
+  }
   function determineTrump(deal) {
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING") return null;
-    const upcardSuit = deal.initialState.upCard ? deal.initialState.upCard[1].toLowerCase() : null;
+    const upcardSuit = getUpcardSuit(deal.initialState.upCard);
     const callIndex = bidding.calls.findIndex((c) => !isPass(c));
     if (callIndex === -1) return null;
     const call = bidding.calls[callIndex];
     if (callIndex < 4) {
       if (isOrder(call)) return upcardSuit;
     } else {
-      if (["s", "h", "c", "d"].includes(call.toLowerCase())) return call.toLowerCase();
+      const normalized = call.toLowerCase();
+      if (["s", "h", "c", "d", "n", "l"].includes(normalized)) return normalized;
     }
     return null;
   }
-  function determineMaker(deal) {
+  function determineMaker(deal, ruleset) {
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING") return null;
     const dealer = deal.initialState.dealer ?? 0;
     const callIndex = bidding.calls.findIndex((c) => !isPass(c));
     if (callIndex === -1) return null;
-    return (dealer + callIndex + 1) % 4;
+    const offset = ruleset?.dealer_bids_first ? 0 : 1;
+    return (dealer + callIndex + offset) % 4;
   }
   function determineIsAlone(deal) {
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING") return false;
     return Boolean(bidding.isAlone);
   }
-  function determineLeadSeat(deal, lonerLead = "LEFT_OF_DEALER") {
+  function determineLeadSeat(deal, lonerLead = "LEFT_OF_DEALER", ruleset) {
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING") return 0;
     const dealer = deal.initialState.dealer ?? 0;
-    const maker = determineMaker(deal);
+    const maker = determineMaker(deal, ruleset);
     if (bidding.isAlone && maker !== null) {
       if (lonerLead === "LEFT_OF_LONER") {
         return (maker + 1) % 4;
@@ -13209,10 +13297,29 @@ var EuchreNotation = (() => {
   }
   function getCardValue(card, ledSuit, trump) {
     if (!card) return -1;
-    const rank = card[0];
-    const suit = card[1].toLowerCase();
     const t = trump.toLowerCase();
     const led = ledSuit.toLowerCase();
+    if (isBenny(card)) {
+      if (t === "l") return 0;
+      return 101;
+    }
+    if (card.length < 2) return 0;
+    const rank = card[0];
+    const suit = card[1].toLowerCase();
+    if (t === "n") {
+      if (suit === led) {
+        const ledRankValues = { A: 14, K: 13, Q: 12, J: 11, T: 10, "9": 9, "8": 8, "7": 7 };
+        return 40 + (ledRankValues[rank] || 0);
+      }
+      return 0;
+    }
+    if (t === "l") {
+      if (suit === led) {
+        const lowLedRankValues = { "7": 14, "8": 13, "9": 12, T: 11, J: 10, Q: 9, K: 8, A: 7 };
+        return 40 + (lowLedRankValues[rank] || 0);
+      }
+      return 0;
+    }
     if (rank === "J" && suit === t) return 100;
     const isLeftBower = rank === "J" && suit === getLeftBowerSuit(t);
     if (isLeftBower) return 99;
@@ -13228,7 +13335,18 @@ var EuchreNotation = (() => {
   }
   function getWinnerIndex(trickCards, trump) {
     if (!trickCards || trickCards.length === 0) return 0;
-    const ledSuit = trickCards[0][1].toLowerCase();
+    const t = trump.toLowerCase();
+    let ledSuit;
+    if (isBenny(trickCards[0])) {
+      if (t === "l") {
+        const firstNonBenny = trickCards.find((c) => !isBenny(c) && c.length >= 2);
+        ledSuit = firstNonBenny ? firstNonBenny[1].toLowerCase() : "";
+      } else {
+        ledSuit = t;
+      }
+    } else {
+      ledSuit = trickCards[0].length >= 2 ? trickCards[0][1].toLowerCase() : "";
+    }
     let bestVal = -1;
     let bestIndex = 0;
     trickCards.forEach((card, index) => {
@@ -13290,9 +13408,8 @@ var EuchreNotation = (() => {
     let sitOutSeat = null;
     if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
       const isAlone = Boolean(biddingPhase.isAlone);
-      const callIndex = biddingPhase.calls.findIndex((c) => !isPass(c));
-      if (callIndex !== -1 && isAlone) {
-        const callerSeat = (dealer + 1 + callIndex) % 4;
+      const callerSeat = determineMaker(parsedDeal, ruleset);
+      if (callerSeat !== null && isAlone) {
         sitOutSeat = (callerSeat + 2) % 4;
       }
     }
@@ -13318,7 +13435,7 @@ var EuchreNotation = (() => {
       return hands;
     }
     const trump = determineTrump(parsedDeal);
-    let leadSeat = determineLeadSeat(parsedDeal, ruleset?.loner_lead ?? "LEFT_OF_DEALER");
+    let leadSeat = determineLeadSeat(parsedDeal, ruleset?.loner_lead ?? "LEFT_OF_DEALER", ruleset);
     const numExpectedPlayers = sitOutSeat !== null ? 3 : 4;
     playPhase.tricks.forEach((trickCards) => {
       trickCards.forEach((card, cardIndex) => {
@@ -13336,8 +13453,9 @@ var EuchreNotation = (() => {
     const isOrderedUp = orderCallIndex >= 0 && orderCallIndex < 4;
     const discard = biddingPhase?.discard;
     const upCard = parsedDeal.initialState?.upCard;
-    if (isOrderedUp && upCard && discard) {
-      const upcardIdx = hands[dealer].indexOf(upCard);
+    const physicalUpCard = upCard ? normalizeCardId(upCard) : null;
+    if (isOrderedUp && physicalUpCard && discard) {
+      const upcardIdx = hands[dealer].indexOf(physicalUpCard);
       if (upcardIdx !== -1) {
         hands[dealer].splice(upcardIdx, 1);
         hands[dealer].push(discard);
@@ -13364,10 +13482,8 @@ var EuchreNotation = (() => {
     const biddingPhase = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
       isAlone = Boolean(biddingPhase.isAlone);
-      const callIndex = biddingPhase.calls.findIndex((c) => !isPass(c));
-      if (callIndex !== -1) {
-        const dealer2 = deal.initialState.dealer ?? 0;
-        callerSeat = (dealer2 + 1 + callIndex) % 4;
+      callerSeat = determineMaker(deal, ruleset);
+      if (callerSeat !== null) {
         aloneSeat = callerSeat;
         if (isAlone) {
           sitOutSeat = (aloneSeat + 2) % 4;
@@ -13378,10 +13494,11 @@ var EuchreNotation = (() => {
     const initialHands = inferPlayerCards(deal, ruleset);
     const dealer = deal.initialState.dealer ?? 0;
     const upCard = deal.initialState.upCard;
+    const physicalUpCard = upCard ? normalizeCardId(upCard) : null;
     const orderCallIndex = biddingPhase ? biddingPhase.calls.findIndex((c) => !isPass(c)) : -1;
     const isOrderedUp = orderCallIndex >= 0 && orderCallIndex < 4;
     const discard = biddingPhase?.discard;
-    const hasDiscard = Boolean(isOrderedUp && upCard && discard);
+    const hasDiscard = Boolean(isOrderedUp && physicalUpCard && discard);
     const compiled = [];
     compiled.push({
       type: "INITIAL",
@@ -13397,19 +13514,19 @@ var EuchreNotation = (() => {
     });
     if (!deal.phases) return compiled;
     if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
-      let caller = (dealer + 1) % 4;
+      let caller = ruleset?.dealer_bids_first ? dealer : (dealer + 1) % 4;
       biddingPhase.calls.forEach((call, index) => {
         const annot = biddingPhase.callAnnotations ? biddingPhase.callAnnotations[index] : null;
         const currentHands = compiled[compiled.length - 1].hands.map((h) => [...h]);
-        if (hasDiscard && index === orderCallIndex && upCard && discard) {
+        if (hasDiscard && index === orderCallIndex && physicalUpCard && discard) {
           const discIdx = currentHands[dealer].indexOf(discard);
           if (discIdx !== -1) {
             currentHands[dealer].splice(discIdx, 1);
           } else {
             currentHands[dealer] = currentHands[dealer].filter((c) => c !== discard);
           }
-          if (!currentHands[dealer].includes(upCard)) {
-            currentHands[dealer].push(upCard);
+          if (!currentHands[dealer].includes(physicalUpCard)) {
+            currentHands[dealer].push(physicalUpCard);
           }
         }
         let stepAnnotation = Array.isArray(annot) ? annot.join("\n") : annot || `Player ${caller} called: ${call}`;
@@ -13443,17 +13560,17 @@ var EuchreNotation = (() => {
     const playPhase = deal.phases.find((p) => p.type === "TRICK_PLAY");
     if (playPhase && playPhase.type === "TRICK_PLAY") {
       const activeHands = compiled[compiled.length - 1].hands.map((h) => [...h]);
-      if (hasDiscard && upCard && discard && activeHands[dealer].includes(discard)) {
+      if (hasDiscard && physicalUpCard && discard && activeHands[dealer].includes(discard)) {
         const discIdx = activeHands[dealer].indexOf(discard);
         if (discIdx !== -1) {
           activeHands[dealer].splice(discIdx, 1);
         }
-        if (!activeHands[dealer].includes(upCard)) {
-          activeHands[dealer].push(upCard);
+        if (!activeHands[dealer].includes(physicalUpCard)) {
+          activeHands[dealer].push(physicalUpCard);
         }
       }
       const trump = determineTrump(deal);
-      let leadSeat = determineLeadSeat(deal, ruleset?.loner_lead ?? "LEFT_OF_DEALER");
+      let leadSeat = determineLeadSeat(deal, ruleset?.loner_lead ?? "LEFT_OF_DEALER", ruleset);
       playPhase.tricks.forEach((trickCards, trickIndex) => {
         const currentTrickPlayed = [null, null, null, null];
         trickCards.forEach((card, cardIndex) => {
@@ -13497,21 +13614,41 @@ var EuchreNotation = (() => {
     }
     let team0Change = 0;
     let team1Change = 0;
-    if (callingTeamTricks >= 3) {
+    const totalTricks = callingTeamTricks + defendingTeamTricks;
+    if (totalTricks > 0) {
+      const handTricks = Math.max(5, totalTricks);
+      const majority = Math.floor(handTricks / 2) + 1;
+      const requiredMakerTricks = isAlone && ruleset?.loner_requires_all_tricks ? handTricks : ruleset?.maker_must_take_one_more ? majority + 1 : majority;
+      const requiredDefenderTricks = handTricks - requiredMakerTricks + 1;
       const lonerMarchScore = ruleset?.loner_march_score ?? 4;
-      const points = callingTeamTricks === 5 ? isAlone ? lonerMarchScore : 2 : 1;
-      if (callingTeam === 0) team0Change = points;
-      else team1Change = points;
-    } else if (defendingTeamTricks >= 3) {
-      const lonerEuchredScore = isAlone && ruleset?.loner_euchred_score ? ruleset.loner_euchred_score : 2;
-      const points = lonerEuchredScore;
-      if (callingTeam === 0) team1Change = points;
-      else team0Change = points;
+      if (callingTeamTricks >= requiredMakerTricks) {
+        const points = callingTeamTricks === handTricks ? isAlone ? lonerMarchScore : 2 : 1;
+        if (callingTeam === 0) team0Change = points;
+        else team1Change = points;
+      } else if (defendingTeamTricks >= requiredDefenderTricks) {
+        const baseEuchre = isAlone && ruleset?.loner_euchred_score ? ruleset.loner_euchred_score : 2;
+        const points = ruleset?.super_euchre && defendingTeamTricks === handTricks ? lonerMarchScore : baseEuchre;
+        if (callingTeam === 0) team1Change = points;
+        else team0Change = points;
+      }
     }
     compiled.forEach((step) => {
       step.scoreChange = [team0Change, team1Change];
     });
     return compiled;
+  }
+  function isGameComplete(score, dealsPlayed, ruleset) {
+    if (ruleset?.num_deals && ruleset.num_deals > 0) {
+      return dealsPlayed >= ruleset.num_deals;
+    }
+    const target = ruleset?.winning_score ?? 10;
+    if (target <= 0) return false;
+    const reachedTarget = Math.max(score[0], score[1]) >= target;
+    if (!reachedTarget) return false;
+    if (ruleset?.win_by_two) {
+      return Math.abs(score[0] - score[1]) >= 2;
+    }
+    return true;
   }
 
   // src/engine/scoring.ts
@@ -13579,7 +13716,15 @@ var EuchreNotation = (() => {
   // src/engine/validation.ts
   init_bitpacker();
   function getEffectiveSuit(card, trump) {
-    if (!card || card.length < 2) return "";
+    if (!card) return "";
+    if (isBenny(card)) {
+      if (!trump) return "";
+      const t = trump.toLowerCase();
+      if (["s", "h", "c", "d"].includes(t)) return t;
+      if (t === "n") return "b";
+      return "";
+    }
+    if (card.length < 2) return "";
     const rank = card[0];
     const printedSuit = card[1].toLowerCase();
     if (trump) {
@@ -13594,7 +13739,7 @@ var EuchreNotation = (() => {
     const sitOuts = /* @__PURE__ */ new Set();
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING") return sitOuts;
-    const maker = determineMaker(deal);
+    const maker = determineMaker(deal, ruleset);
     if (bidding.isAlone && maker !== null) {
       const partnerSeat = (maker + Math.floor(numPlayers / 2)) % numPlayers;
       sitOuts.add(partnerSeat);
@@ -13624,25 +13769,44 @@ var EuchreNotation = (() => {
     const allowPartial = options.allowPartialHands ?? false;
     const unpackedDeal = typeof deal === "string" ? unpackDeal(deal, dealIndex) : deal;
     const upCard = unpackedDeal.initialState?.upCard;
-    const upcardSuit = upCard && upCard.length >= 2 ? upCard[1].toLowerCase() : null;
+    const physicalUpCard = upCard ? normalizeCardId(upCard) : null;
+    const upcardSuit = getUpcardSuit(upCard);
     const dealtCardsSeen = /* @__PURE__ */ new Map();
-    if (upCard) {
-      dealtCardsSeen.set(upCard, "upcard");
+    if (upCard && physicalUpCard) {
+      if (isBenny(upCard) && !ruleset?.joker) {
+        violations.push({
+          code: "ILLEGAL_JOKER_CARD",
+          dealIndex,
+          card: upCard,
+          message: `Upcard '${upCard}' is a Benny (Joker), but ruleset.joker is not enabled.`
+        });
+      }
+      dealtCardsSeen.set(physicalUpCard, "upcard");
     }
     if (Array.isArray(unpackedDeal.initialState?.playerCards)) {
       unpackedDeal.initialState.playerCards.forEach((hand, seatIdx) => {
         if (Array.isArray(hand)) {
           hand.forEach((card) => {
-            if (dealtCardsSeen.has(card)) {
+            if (isBenny(card) && !ruleset?.joker) {
+              violations.push({
+                code: "ILLEGAL_JOKER_CARD",
+                dealIndex,
+                seatIndex: seatIdx,
+                card,
+                message: `Seat ${seatIdx} was dealt Benny (Joker) '${card}', but ruleset.joker is not enabled.`
+              });
+            }
+            const normalized = normalizeCardId(card);
+            if (dealtCardsSeen.has(normalized)) {
               violations.push({
                 code: "DUPLICATE_CARD_DEALT",
                 dealIndex,
                 seatIndex: seatIdx,
                 card,
-                message: `Card ${card} was dealt to seat ${seatIdx}, but was already present in ${dealtCardsSeen.get(card)}.`
+                message: `Card ${card} was dealt to seat ${seatIdx}, but was already present in ${dealtCardsSeen.get(normalized)}.`
               });
             } else {
-              dealtCardsSeen.set(card, `seat ${seatIdx} starting hand`);
+              dealtCardsSeen.set(normalized, `seat ${seatIdx} starting hand`);
             }
           });
         }
@@ -13650,7 +13814,7 @@ var EuchreNotation = (() => {
     }
     const biddingPhase = unpackedDeal.phases ? unpackedDeal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     const trump = determineTrump(unpackedDeal);
-    const maker = determineMaker(unpackedDeal);
+    const maker = determineMaker(unpackedDeal, ruleset);
     const sitOutSeats = getSitOutSeats(unpackedDeal, ruleset, numPlayers);
     if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
       const calls = biddingPhase.calls || [];
@@ -13664,15 +13828,43 @@ var EuchreNotation = (() => {
         });
       }
       const firstNonPassIdx = calls.findIndex((c) => !isPass(c));
-      if (firstNonPassIdx >= numPlayers && firstNonPassIdx !== -1 && upcardSuit) {
-        const round2Call = calls[firstNonPassIdx];
-        if (typeof round2Call === "string" && round2Call.toLowerCase() === upcardSuit) {
+      if (firstNonPassIdx !== -1) {
+        const bidCall = calls[firstNonPassIdx];
+        const normalizedBid = typeof bidCall === "string" ? bidCall.toLowerCase() : "";
+        if (firstNonPassIdx < numPlayers && (normalizedBid === "n" || normalizedBid === "l")) {
+          violations.push({
+            code: "ILLEGAL_BID_SUIT",
+            dealIndex,
+            expected: "Order/Pass in round 1",
+            actual: bidCall,
+            message: `Player called '${bidCall}' in round 1, which is only allowed in round 2.`
+          });
+        }
+        if (normalizedBid === "n" && !ruleset?.allow_no_trump) {
+          violations.push({
+            code: "ILLEGAL_BID_SUIT",
+            dealIndex,
+            expected: "Trump suit (allow_no_trump is false)",
+            actual: bidCall,
+            message: `Player called No Trump ('n'), but ruleset.allow_no_trump is not enabled.`
+          });
+        }
+        if (normalizedBid === "l" && !ruleset?.allow_low_no_trump) {
+          violations.push({
+            code: "ILLEGAL_BID_SUIT",
+            dealIndex,
+            expected: "Trump suit (allow_low_no_trump is false)",
+            actual: bidCall,
+            message: `Player called Low No Trump ('l'), but ruleset.allow_low_no_trump is not enabled.`
+          });
+        }
+        if (firstNonPassIdx >= numPlayers && upcardSuit && normalizedBid === upcardSuit) {
           violations.push({
             code: "ILLEGAL_BID_SUIT",
             dealIndex,
             expected: `Suit other than turned-down upcard suit '${upcardSuit}'`,
-            actual: round2Call,
-            message: `Player called suit '${round2Call}' in round 2, which matches the turned-down upcard suit '${upcardSuit}'.`
+            actual: bidCall,
+            message: `Player called suit '${bidCall}' in round 2, which matches the turned-down upcard suit '${upcardSuit}'.`
           });
         }
       }
@@ -13698,7 +13890,7 @@ var EuchreNotation = (() => {
       if (isDealerPickUp && biddingPhase.discard && unpackedDeal.initialState?.playerCards) {
         const dealerHand = unpackedDeal.initialState.playerCards[dealer];
         if (Array.isArray(dealerHand) && dealerHand.length === 5) {
-          const validOptions = /* @__PURE__ */ new Set([...dealerHand, ...upCard ? [upCard] : []]);
+          const validOptions = /* @__PURE__ */ new Set([...dealerHand, ...physicalUpCard ? [physicalUpCard] : []]);
           if (!validOptions.has(biddingPhase.discard)) {
             violations.push({
               code: "INVALID_DISCARD",
@@ -13734,8 +13926,8 @@ var EuchreNotation = (() => {
         const dealer = unpackedDeal.initialState?.dealer ?? 0;
         const biddingCalls = biddingPhase?.calls || [];
         const callIdx = biddingCalls.findIndex((c) => !isPass(c));
-        if (callIdx >= 0 && callIdx < numPlayers && upCard) {
-          playerHands[dealer].push(upCard);
+        if (callIdx >= 0 && callIdx < numPlayers && physicalUpCard) {
+          playerHands[dealer].push(physicalUpCard);
           if (biddingPhase?.discard) {
             const discIdx = playerHands[dealer].indexOf(biddingPhase.discard);
             if (discIdx !== -1) {
@@ -13744,7 +13936,7 @@ var EuchreNotation = (() => {
           }
         }
       }
-      let leadSeat = determineLeadSeat(unpackedDeal, ruleset?.loner_lead ?? "LEFT_OF_DEALER");
+      let leadSeat = determineLeadSeat(unpackedDeal, ruleset?.loner_lead ?? "LEFT_OF_DEALER", ruleset);
       tricks.forEach((trickCards, trickIdx) => {
         if (trickCards.length !== expectedCardsPerTrick) {
           violations.push({
@@ -13768,6 +13960,17 @@ var EuchreNotation = (() => {
               seatIndex: playerSeat,
               card,
               message: `Seat ${playerSeat} played card ${card} in trick ${trickIdx + 1}, but is sitting out for this deal.`
+            });
+          }
+          if (isBenny(card) && !ruleset?.joker) {
+            violations.push({
+              code: "ILLEGAL_JOKER_CARD",
+              dealIndex,
+              trickIndex: trickIdx,
+              cardIndex: cardIdx,
+              seatIndex: playerSeat,
+              card,
+              message: `Seat ${playerSeat} played Benny (Joker) '${card}' in trick ${trickIdx + 1}, but ruleset.joker is not enabled.`
             });
           }
           if (playedCardsInDeal.has(card)) {
@@ -13898,11 +14101,12 @@ var EuchreNotation = (() => {
   var func0 = require_equal().default;
   var formats02 = require_formats().fullFormats["date-time"];
   var formats22 = require_formats().fullFormats.date;
-  var schema12 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[23456](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/card" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
-  var pattern22 = new RegExp("^1\\.[23456](?:\\.\\d+)?$", "u");
-  var pattern4 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$", "u");
+  var schema12 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[234567](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false }, "loner_requires_all_tricks": { "type": "boolean", "default": false, "description": "Loners must take all 5 tricks to score max points; losing even one trick results in a euchre." }, "super_euchre": { "type": "boolean", "default": false, "description": "If the defending team takes all 5 tricks, they score the same points as a loner march." }, "allow_low_no_trump": { "type": "boolean", "default": false, "description": "Allows an 'l' bid (Low No Trump), which plays like No Trump except 9s are high instead of Aces." }, "win_by_two": { "type": "boolean", "default": false, "description": "Game does not end until a team reaches winning_score and leads by at least two points. Ignored for non-winning-score games." }, "maker_must_take_one_more": { "type": "boolean", "default": false, "description": "The making team must take an additional trick (i.e. 4 instead of 3 in 5-trick games) to score 1 point; fewer tricks is a euchre." }, "dealer_bids_first": { "type": "boolean", "default": false, "description": "The dealer starts the bidding instead of seat 1 (left of dealer)." } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/upCard" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "upCard": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "description": "The turned-up card. A Benny (Joker) upcard is 'B' (always Spades) or 'Bs'/'Bh'/'Bd'/'Bc' when the dealer names the suit prior to looking at their hand. Every other occurrence of the Benny uses 'B'." }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
+  var pattern22 = new RegExp("^1\\.[234567](?:\\.\\d+)?$", "u");
+  var pattern4 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "u");
   var pattern9 = new RegExp("^[A-Za-z0-9+/_-]*={0,2}$", "u");
   var func11 = Object.prototype.hasOwnProperty;
+  var pattern52 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$", "u");
   function validate12(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
     let vErrors = null;
     let errors = 0;
@@ -13920,7 +14124,7 @@ var EuchreNotation = (() => {
             const _errs2 = errors;
             if (errors === _errs2) {
               if (typeof data0 === "string") {
-                if (!pattern4.test(data0)) {
+                if (!pattern52.test(data0)) {
                   validate12.errors = [{ instancePath: instancePath + "/" + i0, schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' }];
                   return false;
                 }
@@ -13943,7 +14147,7 @@ var EuchreNotation = (() => {
     validate12.errors = vErrors;
     return errors === 0;
   }
-  var schema17 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
+  var schema17 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
   var pattern72 = new RegExp("^[0-9]+$", "u");
   function validate14(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
     let vErrors = null;
@@ -14005,7 +14209,7 @@ var EuchreNotation = (() => {
                             validate14.errors = [{ instancePath: instancePath + "/calls/" + i0, schemaPath: "#/properties/calls/items/type", keyword: "type", params: { type: "string" }, message: "must be string" }];
                             return false;
                           }
-                          if (!(data3 === "Pass" || data3 === "Order" || data3 === "p" || data3 === "o" || data3 === "s" || data3 === "h" || data3 === "d" || data3 === "c" || data3 === "n" || data3 === "x")) {
+                          if (!(data3 === "Pass" || data3 === "Order" || data3 === "p" || data3 === "o" || data3 === "s" || data3 === "h" || data3 === "d" || data3 === "c" || data3 === "n" || data3 === "l" || data3 === "x")) {
                             validate14.errors = [{ instancePath: instancePath + "/calls/" + i0, schemaPath: "#/properties/calls/items/enum", keyword: "enum", params: { allowedValues: schema17.properties.calls.items.enum }, message: "must be equal to one of the allowed values" }];
                             return false;
                           }
@@ -14054,7 +14258,7 @@ var EuchreNotation = (() => {
                         const _errs14 = errors;
                         if (errors === _errs14) {
                           if (typeof data6 === "string") {
-                            if (!pattern4.test(data6)) {
+                            if (!pattern52.test(data6)) {
                               validate14.errors = [{ instancePath: instancePath + "/discard", schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' }];
                               return false;
                             }
@@ -14638,7 +14842,7 @@ var EuchreNotation = (() => {
                 if (errors === _errs4) {
                   if (typeof data1 === "string") {
                     if (!pattern22.test(data1)) {
-                      validate112.errors = [{ instancePath: instancePath + "/version", schemaPath: "#/properties/version/pattern", keyword: "pattern", params: { pattern: "^1\\.[23456](?:\\.\\d+)?$" }, message: 'must match pattern "^1\\.[23456](?:\\.\\d+)?$"' }];
+                      validate112.errors = [{ instancePath: instancePath + "/version", schemaPath: "#/properties/version/pattern", keyword: "pattern", params: { pattern: "^1\\.[234567](?:\\.\\d+)?$" }, message: 'must match pattern "^1\\.[234567](?:\\.\\d+)?$"' }];
                       return false;
                     }
                   } else {
@@ -15642,6 +15846,78 @@ var EuchreNotation = (() => {
                                                                                   } else {
                                                                                     var valid18 = true;
                                                                                   }
+                                                                                  if (valid18) {
+                                                                                    if (data21.loner_requires_all_tricks !== void 0) {
+                                                                                      const _errs105 = errors;
+                                                                                      if (typeof data21.loner_requires_all_tricks !== "boolean") {
+                                                                                        validate112.errors = [{ instancePath: instancePath + "/metadata/ruleset/loner_requires_all_tricks", schemaPath: "#/properties/metadata/properties/ruleset/properties/loner_requires_all_tricks/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                        return false;
+                                                                                      }
+                                                                                      var valid18 = _errs105 === errors;
+                                                                                    } else {
+                                                                                      var valid18 = true;
+                                                                                    }
+                                                                                    if (valid18) {
+                                                                                      if (data21.super_euchre !== void 0) {
+                                                                                        const _errs107 = errors;
+                                                                                        if (typeof data21.super_euchre !== "boolean") {
+                                                                                          validate112.errors = [{ instancePath: instancePath + "/metadata/ruleset/super_euchre", schemaPath: "#/properties/metadata/properties/ruleset/properties/super_euchre/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                          return false;
+                                                                                        }
+                                                                                        var valid18 = _errs107 === errors;
+                                                                                      } else {
+                                                                                        var valid18 = true;
+                                                                                      }
+                                                                                      if (valid18) {
+                                                                                        if (data21.allow_low_no_trump !== void 0) {
+                                                                                          const _errs109 = errors;
+                                                                                          if (typeof data21.allow_low_no_trump !== "boolean") {
+                                                                                            validate112.errors = [{ instancePath: instancePath + "/metadata/ruleset/allow_low_no_trump", schemaPath: "#/properties/metadata/properties/ruleset/properties/allow_low_no_trump/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                            return false;
+                                                                                          }
+                                                                                          var valid18 = _errs109 === errors;
+                                                                                        } else {
+                                                                                          var valid18 = true;
+                                                                                        }
+                                                                                        if (valid18) {
+                                                                                          if (data21.win_by_two !== void 0) {
+                                                                                            const _errs111 = errors;
+                                                                                            if (typeof data21.win_by_two !== "boolean") {
+                                                                                              validate112.errors = [{ instancePath: instancePath + "/metadata/ruleset/win_by_two", schemaPath: "#/properties/metadata/properties/ruleset/properties/win_by_two/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                              return false;
+                                                                                            }
+                                                                                            var valid18 = _errs111 === errors;
+                                                                                          } else {
+                                                                                            var valid18 = true;
+                                                                                          }
+                                                                                          if (valid18) {
+                                                                                            if (data21.maker_must_take_one_more !== void 0) {
+                                                                                              const _errs113 = errors;
+                                                                                              if (typeof data21.maker_must_take_one_more !== "boolean") {
+                                                                                                validate112.errors = [{ instancePath: instancePath + "/metadata/ruleset/maker_must_take_one_more", schemaPath: "#/properties/metadata/properties/ruleset/properties/maker_must_take_one_more/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                                return false;
+                                                                                              }
+                                                                                              var valid18 = _errs113 === errors;
+                                                                                            } else {
+                                                                                              var valid18 = true;
+                                                                                            }
+                                                                                            if (valid18) {
+                                                                                              if (data21.dealer_bids_first !== void 0) {
+                                                                                                const _errs115 = errors;
+                                                                                                if (typeof data21.dealer_bids_first !== "boolean") {
+                                                                                                  validate112.errors = [{ instancePath: instancePath + "/metadata/ruleset/dealer_bids_first", schemaPath: "#/properties/metadata/properties/ruleset/properties/dealer_bids_first/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" }];
+                                                                                                  return false;
+                                                                                                }
+                                                                                                var valid18 = _errs115 === errors;
+                                                                                              } else {
+                                                                                                var valid18 = true;
+                                                                                              }
+                                                                                            }
+                                                                                          }
+                                                                                        }
+                                                                                      }
+                                                                                    }
+                                                                                  }
                                                                                 }
                                                                               }
                                                                             }
@@ -15689,27 +15965,27 @@ var EuchreNotation = (() => {
                 }
                 if (valid0) {
                   if (data.deals !== void 0) {
-                    let data41 = data.deals;
-                    const _errs105 = errors;
-                    if (errors === _errs105) {
-                      if (Array.isArray(data41)) {
-                        if (data41.length > 100) {
+                    let data47 = data.deals;
+                    const _errs117 = errors;
+                    if (errors === _errs117) {
+                      if (Array.isArray(data47)) {
+                        if (data47.length > 100) {
                           validate112.errors = [{ instancePath: instancePath + "/deals", schemaPath: "#/properties/deals/maxItems", keyword: "maxItems", params: { limit: 100 }, message: "must NOT have more than 100 items" }];
                           return false;
                         } else {
                           var valid19 = true;
-                          const len5 = data41.length;
+                          const len5 = data47.length;
                           for (let i5 = 0; i5 < len5; i5++) {
-                            let data42 = data41[i5];
-                            const _errs107 = errors;
-                            const _errs108 = errors;
+                            let data48 = data47[i5];
+                            const _errs119 = errors;
+                            const _errs120 = errors;
                             let valid20 = false;
                             let passing1 = null;
-                            const _errs109 = errors;
-                            if (errors === _errs109) {
-                              if (data42 && typeof data42 == "object" && !Array.isArray(data42)) {
+                            const _errs121 = errors;
+                            if (errors === _errs121) {
+                              if (data48 && typeof data48 == "object" && !Array.isArray(data48)) {
                                 let missing7;
-                                if (data42.dealNumber === void 0 && (missing7 = "dealNumber") || data42.initialState === void 0 && (missing7 = "initialState") || data42.phases === void 0 && (missing7 = "phases")) {
+                                if (data48.dealNumber === void 0 && (missing7 = "dealNumber") || data48.initialState === void 0 && (missing7 = "initialState") || data48.phases === void 0 && (missing7 = "phases")) {
                                   const err32 = { instancePath: instancePath + "/deals/" + i5, schemaPath: "#/properties/deals/items/oneOf/0/required", keyword: "required", params: { missingProperty: missing7 }, message: "must have required property '" + missing7 + "'" };
                                   if (vErrors === null) {
                                     vErrors = [err32];
@@ -15718,8 +15994,8 @@ var EuchreNotation = (() => {
                                   }
                                   errors++;
                                 } else {
-                                  const _errs111 = errors;
-                                  for (const key5 in data42) {
+                                  const _errs123 = errors;
+                                  for (const key5 in data48) {
                                     if (!(key5 === "dealNumber" || key5 === "initialState" || key5 === "phases" || key5 === "alternativeLines")) {
                                       const err33 = { instancePath: instancePath + "/deals/" + i5, schemaPath: "#/properties/deals/items/oneOf/0/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key5 }, message: "must NOT have additional properties" };
                                       if (vErrors === null) {
@@ -15731,11 +16007,11 @@ var EuchreNotation = (() => {
                                       break;
                                     }
                                   }
-                                  if (_errs111 === errors) {
-                                    if (data42.dealNumber !== void 0) {
-                                      let data43 = data42.dealNumber;
-                                      const _errs112 = errors;
-                                      if (!(typeof data43 == "number" && (!(data43 % 1) && !isNaN(data43)) && isFinite(data43))) {
+                                  if (_errs123 === errors) {
+                                    if (data48.dealNumber !== void 0) {
+                                      let data49 = data48.dealNumber;
+                                      const _errs124 = errors;
+                                      if (!(typeof data49 == "number" && (!(data49 % 1) && !isNaN(data49)) && isFinite(data49))) {
                                         const err34 = { instancePath: instancePath + "/deals/" + i5 + "/dealNumber", schemaPath: "#/properties/deals/items/oneOf/0/properties/dealNumber/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
                                         if (vErrors === null) {
                                           vErrors = [err34];
@@ -15744,9 +16020,9 @@ var EuchreNotation = (() => {
                                         }
                                         errors++;
                                       }
-                                      if (errors === _errs112) {
-                                        if (typeof data43 == "number" && isFinite(data43)) {
-                                          if (data43 < 0 || isNaN(data43)) {
+                                      if (errors === _errs124) {
+                                        if (typeof data49 == "number" && isFinite(data49)) {
+                                          if (data49 < 0 || isNaN(data49)) {
                                             const err35 = { instancePath: instancePath + "/deals/" + i5 + "/dealNumber", schemaPath: "#/properties/deals/items/oneOf/0/properties/dealNumber/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
                                             if (vErrors === null) {
                                               vErrors = [err35];
@@ -15757,18 +16033,18 @@ var EuchreNotation = (() => {
                                           }
                                         }
                                       }
-                                      var valid21 = _errs112 === errors;
+                                      var valid21 = _errs124 === errors;
                                     } else {
                                       var valid21 = true;
                                     }
                                     if (valid21) {
-                                      if (data42.initialState !== void 0) {
-                                        let data44 = data42.initialState;
-                                        const _errs114 = errors;
-                                        if (errors === _errs114) {
-                                          if (data44 && typeof data44 == "object" && !Array.isArray(data44)) {
+                                      if (data48.initialState !== void 0) {
+                                        let data50 = data48.initialState;
+                                        const _errs126 = errors;
+                                        if (errors === _errs126) {
+                                          if (data50 && typeof data50 == "object" && !Array.isArray(data50)) {
                                             let missing8;
-                                            if (data44.dealer === void 0 && (missing8 = "dealer") || data44.upCard === void 0 && (missing8 = "upCard")) {
+                                            if (data50.dealer === void 0 && (missing8 = "dealer") || data50.upCard === void 0 && (missing8 = "upCard")) {
                                               const err36 = { instancePath: instancePath + "/deals/" + i5 + "/initialState", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/required", keyword: "required", params: { missingProperty: missing8 }, message: "must have required property '" + missing8 + "'" };
                                               if (vErrors === null) {
                                                 vErrors = [err36];
@@ -15777,8 +16053,8 @@ var EuchreNotation = (() => {
                                               }
                                               errors++;
                                             } else {
-                                              const _errs116 = errors;
-                                              for (const key6 in data44) {
+                                              const _errs128 = errors;
+                                              for (const key6 in data50) {
                                                 if (!(key6 === "dealer" || key6 === "upCard" || key6 === "playerCards")) {
                                                   const err37 = { instancePath: instancePath + "/deals/" + i5 + "/initialState", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key6 }, message: "must NOT have additional properties" };
                                                   if (vErrors === null) {
@@ -15790,11 +16066,11 @@ var EuchreNotation = (() => {
                                                   break;
                                                 }
                                               }
-                                              if (_errs116 === errors) {
-                                                if (data44.dealer !== void 0) {
-                                                  let data45 = data44.dealer;
-                                                  const _errs117 = errors;
-                                                  if (!(typeof data45 == "number" && (!(data45 % 1) && !isNaN(data45)) && isFinite(data45))) {
+                                              if (_errs128 === errors) {
+                                                if (data50.dealer !== void 0) {
+                                                  let data51 = data50.dealer;
+                                                  const _errs129 = errors;
+                                                  if (!(typeof data51 == "number" && (!(data51 % 1) && !isNaN(data51)) && isFinite(data51))) {
                                                     const err38 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/dealer", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/dealer/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
                                                     if (vErrors === null) {
                                                       vErrors = [err38];
@@ -15803,9 +16079,9 @@ var EuchreNotation = (() => {
                                                     }
                                                     errors++;
                                                   }
-                                                  if (errors === _errs117) {
-                                                    if (typeof data45 == "number" && isFinite(data45)) {
-                                                      if (data45 > 9 || isNaN(data45)) {
+                                                  if (errors === _errs129) {
+                                                    if (typeof data51 == "number" && isFinite(data51)) {
+                                                      if (data51 > 9 || isNaN(data51)) {
                                                         const err39 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/dealer", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/dealer/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" };
                                                         if (vErrors === null) {
                                                           vErrors = [err39];
@@ -15814,7 +16090,7 @@ var EuchreNotation = (() => {
                                                         }
                                                         errors++;
                                                       } else {
-                                                        if (data45 < 0 || isNaN(data45)) {
+                                                        if (data51 < 0 || isNaN(data51)) {
                                                           const err40 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/dealer", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/dealer/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
                                                           if (vErrors === null) {
                                                             vErrors = [err40];
@@ -15826,19 +16102,19 @@ var EuchreNotation = (() => {
                                                       }
                                                     }
                                                   }
-                                                  var valid22 = _errs117 === errors;
+                                                  var valid22 = _errs129 === errors;
                                                 } else {
                                                   var valid22 = true;
                                                 }
                                                 if (valid22) {
-                                                  if (data44.upCard !== void 0) {
-                                                    let data46 = data44.upCard;
-                                                    const _errs119 = errors;
-                                                    const _errs120 = errors;
-                                                    if (errors === _errs120) {
-                                                      if (typeof data46 === "string") {
-                                                        if (!pattern4.test(data46)) {
-                                                          const err41 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/card/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"' };
+                                                  if (data50.upCard !== void 0) {
+                                                    let data52 = data50.upCard;
+                                                    const _errs131 = errors;
+                                                    const _errs132 = errors;
+                                                    if (errors === _errs132) {
+                                                      if (typeof data52 === "string") {
+                                                        if (!pattern4.test(data52)) {
+                                                          const err41 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/upCard/pattern", keyword: "pattern", params: { pattern: "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$" }, message: 'must match pattern "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$"' };
                                                           if (vErrors === null) {
                                                             vErrors = [err41];
                                                           } else {
@@ -15847,7 +16123,7 @@ var EuchreNotation = (() => {
                                                           errors++;
                                                         }
                                                       } else {
-                                                        const err42 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/card/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                                                        const err42 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/upCard", schemaPath: "#/definitions/upCard/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                                                         if (vErrors === null) {
                                                           vErrors = [err42];
                                                         } else {
@@ -15856,17 +16132,17 @@ var EuchreNotation = (() => {
                                                         errors++;
                                                       }
                                                     }
-                                                    var valid22 = _errs119 === errors;
+                                                    var valid22 = _errs131 === errors;
                                                   } else {
                                                     var valid22 = true;
                                                   }
                                                   if (valid22) {
-                                                    if (data44.playerCards !== void 0) {
-                                                      let data47 = data44.playerCards;
-                                                      const _errs122 = errors;
-                                                      if (errors === _errs122) {
-                                                        if (Array.isArray(data47)) {
-                                                          if (data47.length > 10) {
+                                                    if (data50.playerCards !== void 0) {
+                                                      let data53 = data50.playerCards;
+                                                      const _errs134 = errors;
+                                                      if (errors === _errs134) {
+                                                        if (Array.isArray(data53)) {
+                                                          if (data53.length > 10) {
                                                             const err43 = { instancePath: instancePath + "/deals/" + i5 + "/initialState/playerCards", schemaPath: "#/properties/deals/items/oneOf/0/properties/initialState/properties/playerCards/maxItems", keyword: "maxItems", params: { limit: 10 }, message: "must NOT have more than 10 items" };
                                                             if (vErrors === null) {
                                                               vErrors = [err43];
@@ -15876,14 +16152,14 @@ var EuchreNotation = (() => {
                                                             errors++;
                                                           } else {
                                                             var valid24 = true;
-                                                            const len6 = data47.length;
+                                                            const len6 = data53.length;
                                                             for (let i6 = 0; i6 < len6; i6++) {
-                                                              const _errs124 = errors;
-                                                              if (!validate12(data47[i6], { instancePath: instancePath + "/deals/" + i5 + "/initialState/playerCards/" + i6, parentData: data47, parentDataProperty: i6, rootData })) {
+                                                              const _errs136 = errors;
+                                                              if (!validate12(data53[i6], { instancePath: instancePath + "/deals/" + i5 + "/initialState/playerCards/" + i6, parentData: data53, parentDataProperty: i6, rootData })) {
                                                                 vErrors = vErrors === null ? validate12.errors : vErrors.concat(validate12.errors);
                                                                 errors = vErrors.length;
                                                               }
-                                                              var valid24 = _errs124 === errors;
+                                                              var valid24 = _errs136 === errors;
                                                               if (!valid24) {
                                                                 break;
                                                               }
@@ -15899,7 +16175,7 @@ var EuchreNotation = (() => {
                                                           errors++;
                                                         }
                                                       }
-                                                      var valid22 = _errs122 === errors;
+                                                      var valid22 = _errs134 === errors;
                                                     } else {
                                                       var valid22 = true;
                                                     }
@@ -15917,17 +16193,17 @@ var EuchreNotation = (() => {
                                             errors++;
                                           }
                                         }
-                                        var valid21 = _errs114 === errors;
+                                        var valid21 = _errs126 === errors;
                                       } else {
                                         var valid21 = true;
                                       }
                                       if (valid21) {
-                                        if (data42.phases !== void 0) {
-                                          let data49 = data42.phases;
-                                          const _errs125 = errors;
-                                          if (errors === _errs125) {
-                                            if (Array.isArray(data49)) {
-                                              if (data49.length > 2) {
+                                        if (data48.phases !== void 0) {
+                                          let data55 = data48.phases;
+                                          const _errs137 = errors;
+                                          if (errors === _errs137) {
+                                            if (Array.isArray(data55)) {
+                                              if (data55.length > 2) {
                                                 const err46 = { instancePath: instancePath + "/deals/" + i5 + "/phases", schemaPath: "#/properties/deals/items/oneOf/0/properties/phases/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
                                                 if (vErrors === null) {
                                                   vErrors = [err46];
@@ -15936,7 +16212,7 @@ var EuchreNotation = (() => {
                                                 }
                                                 errors++;
                                               } else {
-                                                if (data49.length < 0) {
+                                                if (data55.length < 0) {
                                                   const err47 = { instancePath: instancePath + "/deals/" + i5 + "/phases", schemaPath: "#/properties/deals/items/oneOf/0/properties/phases/minItems", keyword: "minItems", params: { limit: 0 }, message: "must NOT have fewer than 0 items" };
                                                   if (vErrors === null) {
                                                     vErrors = [err47];
@@ -15946,29 +16222,29 @@ var EuchreNotation = (() => {
                                                   errors++;
                                                 } else {
                                                   var valid25 = true;
-                                                  const len7 = data49.length;
+                                                  const len7 = data55.length;
                                                   for (let i7 = 0; i7 < len7; i7++) {
-                                                    let data50 = data49[i7];
-                                                    const _errs127 = errors;
-                                                    const _errs128 = errors;
+                                                    let data56 = data55[i7];
+                                                    const _errs139 = errors;
+                                                    const _errs140 = errors;
                                                     let valid26 = false;
                                                     let passing2 = null;
-                                                    const _errs129 = errors;
-                                                    if (!validate14(data50, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data49, parentDataProperty: i7, rootData })) {
+                                                    const _errs141 = errors;
+                                                    if (!validate14(data56, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data55, parentDataProperty: i7, rootData })) {
                                                       vErrors = vErrors === null ? validate14.errors : vErrors.concat(validate14.errors);
                                                       errors = vErrors.length;
                                                     }
-                                                    var _valid4 = _errs129 === errors;
+                                                    var _valid4 = _errs141 === errors;
                                                     if (_valid4) {
                                                       valid26 = true;
                                                       passing2 = 0;
                                                     }
-                                                    const _errs130 = errors;
-                                                    if (!validate17(data50, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data49, parentDataProperty: i7, rootData })) {
+                                                    const _errs142 = errors;
+                                                    if (!validate17(data56, { instancePath: instancePath + "/deals/" + i5 + "/phases/" + i7, parentData: data55, parentDataProperty: i7, rootData })) {
                                                       vErrors = vErrors === null ? validate17.errors : vErrors.concat(validate17.errors);
                                                       errors = vErrors.length;
                                                     }
-                                                    var _valid4 = _errs130 === errors;
+                                                    var _valid4 = _errs142 === errors;
                                                     if (_valid4 && valid26) {
                                                       valid26 = false;
                                                       passing2 = [passing2, 1];
@@ -15987,16 +16263,16 @@ var EuchreNotation = (() => {
                                                       }
                                                       errors++;
                                                     } else {
-                                                      errors = _errs128;
+                                                      errors = _errs140;
                                                       if (vErrors !== null) {
-                                                        if (_errs128) {
-                                                          vErrors.length = _errs128;
+                                                        if (_errs140) {
+                                                          vErrors.length = _errs140;
                                                         } else {
                                                           vErrors = null;
                                                         }
                                                       }
                                                     }
-                                                    var valid25 = _errs127 === errors;
+                                                    var valid25 = _errs139 === errors;
                                                     if (!valid25) {
                                                       break;
                                                     }
@@ -16013,17 +16289,17 @@ var EuchreNotation = (() => {
                                               errors++;
                                             }
                                           }
-                                          var valid21 = _errs125 === errors;
+                                          var valid21 = _errs137 === errors;
                                         } else {
                                           var valid21 = true;
                                         }
                                         if (valid21) {
-                                          if (data42.alternativeLines !== void 0) {
-                                            let data51 = data42.alternativeLines;
-                                            const _errs131 = errors;
-                                            if (errors === _errs131) {
-                                              if (Array.isArray(data51)) {
-                                                if (data51.length > 50) {
+                                          if (data48.alternativeLines !== void 0) {
+                                            let data57 = data48.alternativeLines;
+                                            const _errs143 = errors;
+                                            if (errors === _errs143) {
+                                              if (Array.isArray(data57)) {
+                                                if (data57.length > 50) {
                                                   const err50 = { instancePath: instancePath + "/deals/" + i5 + "/alternativeLines", schemaPath: "#/properties/deals/items/oneOf/0/properties/alternativeLines/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" };
                                                   if (vErrors === null) {
                                                     vErrors = [err50];
@@ -16033,14 +16309,14 @@ var EuchreNotation = (() => {
                                                   errors++;
                                                 } else {
                                                   var valid27 = true;
-                                                  const len8 = data51.length;
+                                                  const len8 = data57.length;
                                                   for (let i8 = 0; i8 < len8; i8++) {
-                                                    const _errs133 = errors;
-                                                    if (!validate20(data51[i8], { instancePath: instancePath + "/deals/" + i5 + "/alternativeLines/" + i8, parentData: data51, parentDataProperty: i8, rootData })) {
+                                                    const _errs145 = errors;
+                                                    if (!validate20(data57[i8], { instancePath: instancePath + "/deals/" + i5 + "/alternativeLines/" + i8, parentData: data57, parentDataProperty: i8, rootData })) {
                                                       vErrors = vErrors === null ? validate20.errors : vErrors.concat(validate20.errors);
                                                       errors = vErrors.length;
                                                     }
-                                                    var valid27 = _errs133 === errors;
+                                                    var valid27 = _errs145 === errors;
                                                     if (!valid27) {
                                                       break;
                                                     }
@@ -16056,7 +16332,7 @@ var EuchreNotation = (() => {
                                                 errors++;
                                               }
                                             }
-                                            var valid21 = _errs131 === errors;
+                                            var valid21 = _errs143 === errors;
                                           } else {
                                             var valid21 = true;
                                           }
@@ -16075,15 +16351,15 @@ var EuchreNotation = (() => {
                                 errors++;
                               }
                             }
-                            var _valid3 = _errs109 === errors;
+                            var _valid3 = _errs121 === errors;
                             if (_valid3) {
                               valid20 = true;
                               passing1 = 0;
                             }
-                            const _errs134 = errors;
-                            if (errors === _errs134) {
-                              if (typeof data42 === "string") {
-                                if (!pattern9.test(data42)) {
+                            const _errs146 = errors;
+                            if (errors === _errs146) {
+                              if (typeof data48 === "string") {
+                                if (!pattern9.test(data48)) {
                                   const err53 = { instancePath: instancePath + "/deals/" + i5, schemaPath: "#/properties/deals/items/oneOf/1/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9+/_-]*={0,2}$" }, message: 'must match pattern "^[A-Za-z0-9+/_-]*={0,2}$"' };
                                   if (vErrors === null) {
                                     vErrors = [err53];
@@ -16102,7 +16378,7 @@ var EuchreNotation = (() => {
                                 errors++;
                               }
                             }
-                            var _valid3 = _errs134 === errors;
+                            var _valid3 = _errs146 === errors;
                             if (_valid3 && valid20) {
                               valid20 = false;
                               passing1 = [passing1, 1];
@@ -16123,16 +16399,16 @@ var EuchreNotation = (() => {
                               validate112.errors = vErrors;
                               return false;
                             } else {
-                              errors = _errs108;
+                              errors = _errs120;
                               if (vErrors !== null) {
-                                if (_errs108) {
-                                  vErrors.length = _errs108;
+                                if (_errs120) {
+                                  vErrors.length = _errs120;
                                 } else {
                                   vErrors = null;
                                 }
                               }
                             }
-                            var valid19 = _errs107 === errors;
+                            var valid19 = _errs119 === errors;
                             if (!valid19) {
                               break;
                             }
@@ -16143,7 +16419,7 @@ var EuchreNotation = (() => {
                         return false;
                       }
                     }
-                    var valid0 = _errs105 === errors;
+                    var valid0 = _errs117 === errors;
                   } else {
                     var valid0 = true;
                   }

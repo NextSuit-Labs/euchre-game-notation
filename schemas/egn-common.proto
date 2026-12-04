@@ -26,6 +26,12 @@ message Ruleset {
   optional bool defend_alone = 15;
   optional int32 num_players = 16;
   optional int32 num_deals = 17;
+  optional bool loner_requires_all_tricks = 18;
+  optional bool super_euchre = 19;
+  optional bool allow_low_no_trump = 20;
+  optional bool win_by_two = 21;
+  optional bool maker_must_take_one_more = 22;
+  optional bool dealer_bids_first = 23;
 }
 
 message Metadata {

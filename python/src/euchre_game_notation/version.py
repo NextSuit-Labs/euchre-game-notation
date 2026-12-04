@@ -5,11 +5,11 @@
 
 import re
 
-SCHEMA_VERSION = "1.6"
-PACKAGE_VERSION = "1.6.9"
+SCHEMA_VERSION = "1.7"
+PACKAGE_VERSION = "1.7.0"
 VERSION = SCHEMA_VERSION
 
-SUPPORTED_SCHEMA_VERSION_RE = re.compile(r"^1\.[23456](?:\.\d+)?$")
+SUPPORTED_SCHEMA_VERSION_RE = re.compile(r"^1\.[234567](?:\.\d+)?$")
 
 
 def is_supported_schema_version(version: str) -> bool:

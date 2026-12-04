@@ -247,6 +247,10 @@ export interface BotServerOptions {
   gameEndCallback?: boolean;
   /** Optional handler invoked on `POST /v1/game-end` (defaults to `GameReadTracker.observeGameEnd`). */
   onGameEnd?: OnGameEndFn;
+  /** Directory for persisted game-end JSON snapshots (defaults to `./data`). */
+  dataDir?: string;
+  /** Persist every Nth `/v1/game-end` callback to `dataDir` (defaults to `10`; `0` disables). */
+  persistEveryNGames?: number;
   bot?: BotIdentity;
   /** Single-decision handler (sync or async). Defaults to `lib/strategy.js#chooseAction`. */
   decideFn?: DecideFn;

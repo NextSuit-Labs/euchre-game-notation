@@ -13,13 +13,27 @@ from .rules import (
     determine_maker,
     determine_trump,
     get_left_bower_suit,
+    get_upcard_suit,
     get_winner_index,
+    is_benny,
     is_pass,
+    normalize_card_id,
 )
 
 
 def get_effective_suit(card: str, trump: Optional[str]) -> str:
-    if not card or len(card) < 2:
+    if not card:
+        return ""
+    if is_benny(card):
+        if not trump:
+            return ""
+        t = trump.lower()
+        if t in ("s", "h", "c", "d"):
+            return t
+        if t == "n":
+            return "b"
+        return ""
+    if len(card) < 2:
         return ""
     rank = card[0]
     printed = card[1].lower()
@@ -40,7 +54,7 @@ def get_sit_out_seats(
     bidding = next((p for p in phases if p.get("type") == "EUCHRE_BIDDING"), None)
     if not bidding:
         return sit_outs
-    maker = determine_maker(deal)
+    maker = determine_maker(deal, ruleset)
     if bidding.get("isAlone") and maker is not None:
         sit_outs.add((maker + num_players // 2) % num_players)
     if (
@@ -84,33 +98,54 @@ def validate_deal_gameplay(
 
     init = unpacked.get("initialState") or {}
     up_card = init.get("upCard")
-    upcard_suit = up_card[1].lower() if up_card and len(up_card) >= 2 else None
+    physical_up_card = normalize_card_id(up_card) if up_card else None
+    upcard_suit = get_upcard_suit(up_card)
 
     dealt_seen: dict[str, str] = {}
-    if up_card:
-        dealt_seen[up_card] = "upcard"
+    if up_card and physical_up_card:
+        if is_benny(up_card) and not (ruleset and ruleset.get("joker")):
+            violations.append(
+                {
+                    "code": "ILLEGAL_JOKER_CARD",
+                    "dealIndex": deal_index,
+                    "card": up_card,
+                    "message": f"Upcard '{up_card}' is a Benny (Joker), but ruleset.joker is not enabled.",
+                }
+            )
+        dealt_seen[physical_up_card] = "upcard"
     raw_pc = init.get("playerCards")
     if isinstance(raw_pc, list):
         for seat_idx, hand in enumerate(raw_pc):
             if isinstance(hand, list):
                 for card in hand:
-                    if card in dealt_seen:
+                    if is_benny(card) and not (ruleset and ruleset.get("joker")):
+                        violations.append(
+                            {
+                                "code": "ILLEGAL_JOKER_CARD",
+                                "dealIndex": deal_index,
+                                "seatIndex": seat_idx,
+                                "card": card,
+                                "message": f"Seat {seat_idx} was dealt Benny (Joker) '{card}', but ruleset.joker is not enabled.",
+                            }
+                        )
+                    norm_card = normalize_card_id(card)
+                    if norm_card in dealt_seen:
                         violations.append(
                             {
                                 "code": "DUPLICATE_CARD_DEALT",
                                 "dealIndex": deal_index,
                                 "seatIndex": seat_idx,
                                 "card": card,
-                                "message": f"Card {card} was dealt to seat {seat_idx}, but was already present in {dealt_seen[card]}.",
+                                "message": f"Card {card} was dealt to seat {seat_idx}, but was already present in {dealt_seen[norm_card]}.",
                             }
                         )
                     else:
-                        dealt_seen[card] = f"seat {seat_idx} starting hand"
+                        dealt_seen[norm_card] = f"seat {seat_idx} starting hand"
 
     phases = unpacked.get("phases") or []
     bidding = next((p for p in phases if p.get("type") == "EUCHRE_BIDDING"), None)
     trump = determine_trump(unpacked)
-    maker = determine_maker(unpacked)
+    maker = determine_maker(unpacked, ruleset)
     sit_out_seats = get_sit_out_seats(unpacked, ruleset, num_players)
 
     if bidding:
@@ -126,16 +161,47 @@ def validate_deal_gameplay(
                 }
             )
         first_non_pass = next((i for i, c in enumerate(calls) if not is_pass(c)), -1)
-        if first_non_pass >= num_players and upcard_suit:
-            r2_call = calls[first_non_pass]
-            if isinstance(r2_call, str) and r2_call.lower() == upcard_suit:
+        if first_non_pass != -1:
+            bid_call = calls[first_non_pass]
+            norm_bid = bid_call.lower() if isinstance(bid_call, str) else ""
+            if first_non_pass < num_players and norm_bid in ("n", "l"):
+                violations.append(
+                    {
+                        "code": "ILLEGAL_BID_SUIT",
+                        "dealIndex": deal_index,
+                        "expected": "Order/Pass in round 1",
+                        "actual": bid_call,
+                        "message": f"Player called '{bid_call}' in round 1, which is only allowed in round 2.",
+                    }
+                )
+            if norm_bid == "n" and not (ruleset and ruleset.get("allow_no_trump")):
+                violations.append(
+                    {
+                        "code": "ILLEGAL_BID_SUIT",
+                        "dealIndex": deal_index,
+                        "expected": "Trump suit (allow_no_trump is false)",
+                        "actual": bid_call,
+                        "message": "Player called No Trump ('n'), but ruleset.allow_no_trump is not enabled.",
+                    }
+                )
+            if norm_bid == "l" and not (ruleset and ruleset.get("allow_low_no_trump")):
+                violations.append(
+                    {
+                        "code": "ILLEGAL_BID_SUIT",
+                        "dealIndex": deal_index,
+                        "expected": "Trump suit (allow_low_no_trump is false)",
+                        "actual": bid_call,
+                        "message": "Player called Low No Trump ('l'), but ruleset.allow_low_no_trump is not enabled.",
+                    }
+                )
+            if first_non_pass >= num_players and upcard_suit and norm_bid == upcard_suit:
                 violations.append(
                     {
                         "code": "ILLEGAL_BID_SUIT",
                         "dealIndex": deal_index,
                         "expected": f"Suit other than '{upcard_suit}'",
-                        "actual": r2_call,
-                        "message": f"Player called turned-down suit '{r2_call}' in round 2.",
+                        "actual": bid_call,
+                        "message": f"Player called turned-down suit '{bid_call}' in round 2.",
                     }
                 )
         alone_def = bidding.get("aloneDefender")
@@ -162,7 +228,7 @@ def validate_deal_gameplay(
         dealer = init.get("dealer", 0)
         if 0 <= first_non_pass < num_players and bidding.get("discard") and isinstance(raw_pc, list):
             if dealer < len(raw_pc) and isinstance(raw_pc[dealer], list) and len(raw_pc[dealer]) == 5:
-                valid_opts = set(raw_pc[dealer]) | ({up_card} if up_card else set())
+                valid_opts = set(raw_pc[dealer]) | ({physical_up_card} if physical_up_card else set())
                 if bidding["discard"] not in valid_opts:
                     violations.append(
                         {
@@ -200,13 +266,15 @@ def validate_deal_gameplay(
             dealer = init.get("dealer", 0)
             calls = (bidding or {}).get("calls") or []
             call_idx = next((i for i, c in enumerate(calls) if not is_pass(c)), -1)
-            if 0 <= call_idx < num_players and up_card:
-                player_hands[dealer].append(up_card)
+            if 0 <= call_idx < num_players and physical_up_card:
+                player_hands[dealer].append(physical_up_card)
                 disc = (bidding or {}).get("discard")
                 if disc and disc in player_hands[dealer]:
                     player_hands[dealer].remove(disc)
 
-        lead_seat = determine_lead_seat(unpacked, (ruleset or {}).get("loner_lead", "LEFT_OF_DEALER"))
+        lead_seat = determine_lead_seat(
+            unpacked, (ruleset or {}).get("loner_lead", "LEFT_OF_DEALER"), ruleset
+        )
 
         for trick_idx, trick_cards in enumerate(tricks):
             if len(trick_cards) != expected_cpt:
@@ -233,6 +301,18 @@ def validate_deal_gameplay(
                             "seatIndex": seat,
                             "card": card,
                             "message": f"Seat {seat} played {card} while sitting out.",
+                        }
+                    )
+                if is_benny(card) and not (ruleset and ruleset.get("joker")):
+                    violations.append(
+                        {
+                            "code": "ILLEGAL_JOKER_CARD",
+                            "dealIndex": deal_index,
+                            "trickIndex": trick_idx,
+                            "cardIndex": card_idx,
+                            "seatIndex": seat,
+                            "card": card,
+                            "message": f"Seat {seat} played Benny (Joker) '{card}' in trick {trick_idx + 1}, but ruleset.joker is not enabled.",
                         }
                     )
                 if card in played_in_deal:

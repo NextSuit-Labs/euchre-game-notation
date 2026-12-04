@@ -777,6 +777,68 @@ describe("EgnDeal Bitpacker", () => {
     });
   });
 
+  describe("Extended alternate ruleset flags and 'l' (Low No Trump) call", () => {
+    it("should accept all six new boolean ruleset flags and 'l' call", () => {
+      const data = JSON.parse(JSON.stringify(validMockData));
+      data.metadata.ruleset = {
+        std: true,
+        winning_score: 10,
+        loner_requires_all_tricks: true,
+        super_euchre: true,
+        allow_low_no_trump: true,
+        win_by_two: true,
+        maker_must_take_one_more: true,
+        dealer_bids_first: true,
+      };
+      data.deals[0].phases[0].calls = ["p", "p", "p", "p", "l"];
+
+      const result = validateEgn(data);
+      expect(result.isValid).toBe(true);
+      expect(isEgnFile(data)).toBe(true);
+    });
+
+    it("should reject non-boolean values for the six new ruleset flags", () => {
+      const flags = [
+        "loner_requires_all_tricks",
+        "super_euchre",
+        "allow_low_no_trump",
+        "win_by_two",
+        "maker_must_take_one_more",
+        "dealer_bids_first",
+      ];
+      for (const flag of flags) {
+        const data = JSON.parse(JSON.stringify(validMockData));
+        data.metadata.ruleset = { [flag]: "yes" };
+        expect(validateEgn(data).isValid).toBe(false);
+      }
+    });
+  });
+
+  describe("Benny (Joker) upCard suit notation ('B', 'Bs', 'Bh', 'Bd', 'Bc')", () => {
+    it("should accept 'B', 'Bs', 'Bh', 'Bd', 'Bc' as initialState.upCard", () => {
+      for (const up of ["B", "Bs", "Bh", "Bd", "Bc"]) {
+        const data = JSON.parse(JSON.stringify(validMockData));
+        data.metadata.ruleset = { joker: true };
+        data.deals[0].initialState.upCard = up;
+        expect(validateEgn(data).isValid).toBe(true);
+      }
+    });
+
+    it("should reject suited Benny ('Bs'/'Bh'/'Bd'/'Bc') in playerCards, discard, or tricks", () => {
+      const badDiscard = JSON.parse(JSON.stringify(validMockData));
+      badDiscard.deals[0].phases[0].discard = "Bh";
+      expect(validateEgn(badDiscard).isValid).toBe(false);
+
+      const badTrick = JSON.parse(JSON.stringify(validMockData));
+      badTrick.deals[0].phases[1].tricks[0][0] = "Bs";
+      expect(validateEgn(badTrick).isValid).toBe(false);
+
+      const badUpCard = JSON.parse(JSON.stringify(validMockData));
+      badUpCard.deals[0].initialState.upCard = "Bx";
+      expect(validateEgn(badUpCard).isValid).toBe(false);
+    });
+  });
+
   describe("CSP Safety (no unsafe-eval / new Function)", () => {
     it("validates successfully when Function constructor throws EvalError", () => {
       const originalFunction = global.Function;

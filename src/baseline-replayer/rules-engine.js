@@ -21,7 +21,8 @@
 
 var exports = typeof exports !== "undefined" ? exports : {};
 
-exports.isOrder = exports.isPass = void 0;
+exports.normalizeCardId = exports.isBenny = exports.isOrder = exports.isPass = void 0;
+exports.getUpcardSuit = getUpcardSuit;
 exports.determineTrump = determineTrump;
 exports.determineMaker = determineMaker;
 exports.determineIsAlone = determineIsAlone;
@@ -33,19 +34,49 @@ exports.getPlayerIndexInTrick = getPlayerIndexInTrick;
 exports.inferPlayerCards = inferPlayerCards;
 exports.calculatePlayerCards = calculatePlayerCards;
 exports.compileDealSteps = compileDealSteps;
+exports.isGameComplete = isGameComplete;
 const isPass = (c) => c === "Pass" || c === "p";
 exports.isPass = isPass;
 const isOrder = (c) => c === "Order" || c === "o";
 exports.isOrder = isOrder;
 /**
- * Determines the trump suit ('s', 'h', 'c', 'd') for a deal based on bidding calls.
- * Returns null if all passed.
+ * Returns true if the card represents the Benny (Joker), either as 'B'
+ * or as a suited upcard ('Bs', 'Bh', 'Bd', 'Bc').
+ */
+const isBenny = (card) => Boolean(card && (card === "B" || /^B[shdc]$/i.test(card)));
+exports.isBenny = isBenny;
+/**
+ * Normalizes a card to its physical in-hand / in-play identity.
+ * Suited Benny upcards ('Bs', 'Bh', 'Bd', 'Bc') normalize to 'B'.
+ */
+const normalizeCardId = (card) => ((0, exports.isBenny)(card) ? "B" : card);
+exports.normalizeCardId = normalizeCardId;
+/**
+ * Extracts the suit ('s', 'h', 'c', 'd') implied by the turned-up card.
+ * - 'B' (always Spades rule) -> 's'
+ * - 'Bs' | 'Bh' | 'Bd' | 'Bc' (dealer-named suit rule) -> 's' | 'h' | 'd' | 'c'
+ * - Standard 2-char card -> card[1].toLowerCase()
+ */
+function getUpcardSuit(upCard) {
+    if (!upCard)
+        return null;
+    if (upCard === "B")
+        return "s";
+    if (/^B[shdc]$/i.test(upCard))
+        return upCard[1].toLowerCase();
+    if (upCard.length >= 2)
+        return upCard[1].toLowerCase();
+    return null;
+}
+/**
+ * Determines the trump suit ('s', 'h', 'c', 'd', 'n' for No Trump, 'l' for Low No Trump)
+ * for a deal based on bidding calls. Returns null if all passed.
  */
 function determineTrump(deal) {
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING")
         return null;
-    const upcardSuit = deal.initialState.upCard ? deal.initialState.upCard[1].toLowerCase() : null;
+    const upcardSuit = getUpcardSuit(deal.initialState.upCard);
     const callIndex = bidding.calls.findIndex((c) => !(0, exports.isPass)(c));
     if (callIndex === -1)
         return null;
@@ -55,15 +86,17 @@ function determineTrump(deal) {
             return upcardSuit;
     }
     else {
-        if (["s", "h", "c", "d"].includes(call.toLowerCase()))
-            return call.toLowerCase();
+        const normalized = call.toLowerCase();
+        if (["s", "h", "c", "d", "n", "l"].includes(normalized))
+            return normalized;
     }
     return null;
 }
 /**
  * Returns the seat index of the player who made the trump call (0-3), or null.
+ * Honors `ruleset.dealer_bids_first` when provided.
  */
-function determineMaker(deal) {
+function determineMaker(deal, ruleset) {
     var _a;
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING")
@@ -72,7 +105,8 @@ function determineMaker(deal) {
     const callIndex = bidding.calls.findIndex((c) => !(0, exports.isPass)(c));
     if (callIndex === -1)
         return null;
-    return (dealer + callIndex + 1) % 4;
+    const offset = (ruleset === null || ruleset === void 0 ? void 0 : ruleset.dealer_bids_first) ? 0 : 1;
+    return (dealer + callIndex + offset) % 4;
 }
 /**
  * Returns true if the maker went alone.
@@ -85,14 +119,16 @@ function determineIsAlone(deal) {
 }
 /**
  * Determines the lead seat for trick 1 based on the ruleset and loner status.
+ * Note: `dealer_bids_first` only changes bidding order; Trick 1 still leads from left of dealer
+ * (or left of loner when `lonerLead === "LEFT_OF_LONER"`).
  */
-function determineLeadSeat(deal, lonerLead = "LEFT_OF_DEALER") {
+function determineLeadSeat(deal, lonerLead = "LEFT_OF_DEALER", ruleset) {
     var _a;
     const bidding = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (!bidding || bidding.type !== "EUCHRE_BIDDING")
         return 0;
     const dealer = (_a = deal.initialState.dealer) !== null && _a !== void 0 ? _a : 0;
-    const maker = determineMaker(deal);
+    const maker = determineMaker(deal, ruleset);
     if (bidding.isAlone && maker !== null) {
         if (lonerLead === "LEFT_OF_LONER") {
             return (maker + 1) % 4;
@@ -120,14 +156,40 @@ function getLeftBowerSuit(trump) {
 }
 /**
  * Evaluates the numeric strength value of a card within the current trick context.
+ * Supports standard trump ('s', 'h', 'c', 'd'), No Trump ('n'), Low No Trump ('l'),
+ * and the Benny/Joker ('B': highest trump 101 in suited trump & 'n', worthless 0 in 'l').
  */
 function getCardValue(card, ledSuit, trump) {
     if (!card)
         return -1;
-    const rank = card[0];
-    const suit = card[1].toLowerCase();
     const t = trump.toLowerCase();
     const led = ledSuit.toLowerCase();
+    // Benny (Joker): highest trump in suited trump and solo trump in No Trump ('n'); worthless in Low No Trump ('l')
+    if ((0, exports.isBenny)(card)) {
+        if (t === "l")
+            return 0;
+        return 101;
+    }
+    if (card.length < 2)
+        return 0;
+    const rank = card[0];
+    const suit = card[1].toLowerCase();
+    // No Trump ('n'): no bowers, no trump suit; highest card of led suit wins
+    if (t === "n") {
+        if (suit === led) {
+            const ledRankValues = { A: 14, K: 13, Q: 12, J: 11, T: 10, "9": 9, "8": 8, "7": 7 };
+            return 40 + (ledRankValues[rank] || 0);
+        }
+        return 0;
+    }
+    // Low No Trump ('l'): no bowers, no trump suit; lowest rank (9/min_rank high, A low) of led suit wins
+    if (t === "l") {
+        if (suit === led) {
+            const lowLedRankValues = { "7": 14, "8": 13, "9": 12, T: 11, J: 10, Q: 9, K: 8, A: 7 };
+            return 40 + (lowLedRankValues[rank] || 0);
+        }
+        return 0;
+    }
     // 1. Right Bower
     if (rank === "J" && suit === t)
         return 100;
@@ -153,7 +215,20 @@ function getCardValue(card, ledSuit, trump) {
 function getWinnerIndex(trickCards, trump) {
     if (!trickCards || trickCards.length === 0)
         return 0;
-    const ledSuit = trickCards[0][1].toLowerCase();
+    const t = trump.toLowerCase();
+    let ledSuit;
+    if ((0, exports.isBenny)(trickCards[0])) {
+        if (t === "l") {
+            const firstNonBenny = trickCards.find((c) => !(0, exports.isBenny)(c) && c.length >= 2);
+            ledSuit = firstNonBenny ? firstNonBenny[1].toLowerCase() : "";
+        }
+        else {
+            ledSuit = t;
+        }
+    }
+    else {
+        ledSuit = trickCards[0].length >= 2 ? trickCards[0][1].toLowerCase() : "";
+    }
     let bestVal = -1;
     let bestIndex = 0;
     trickCards.forEach((card, index) => {
@@ -247,9 +322,8 @@ function inferPlayerCards(deal, ruleset) {
     let sitOutSeat = null;
     if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
         const isAlone = Boolean(biddingPhase.isAlone);
-        const callIndex = biddingPhase.calls.findIndex((c) => !(0, exports.isPass)(c));
-        if (callIndex !== -1 && isAlone) {
-            const callerSeat = (dealer + 1 + callIndex) % 4;
+        const callerSeat = determineMaker(parsedDeal, ruleset);
+        if (callerSeat !== null && isAlone) {
             sitOutSeat = (callerSeat + 2) % 4;
         }
     }
@@ -283,7 +357,7 @@ function inferPlayerCards(deal, ruleset) {
         return hands;
     }
     const trump = determineTrump(parsedDeal);
-    let leadSeat = determineLeadSeat(parsedDeal, (_d = ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_lead) !== null && _d !== void 0 ? _d : "LEFT_OF_DEALER");
+    let leadSeat = determineLeadSeat(parsedDeal, (_d = ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_lead) !== null && _d !== void 0 ? _d : "LEFT_OF_DEALER", ruleset);
     const numExpectedPlayers = sitOutSeat !== null ? 3 : 4;
     playPhase.tricks.forEach((trickCards) => {
         trickCards.forEach((card, cardIndex) => {
@@ -304,8 +378,9 @@ function inferPlayerCards(deal, ruleset) {
     const isOrderedUp = orderCallIndex >= 0 && orderCallIndex < 4;
     const discard = biddingPhase === null || biddingPhase === void 0 ? void 0 : biddingPhase.discard;
     const upCard = (_e = parsedDeal.initialState) === null || _e === void 0 ? void 0 : _e.upCard;
-    if (isOrderedUp && upCard && discard) {
-        const upcardIdx = hands[dealer].indexOf(upCard);
+    const physicalUpCard = upCard ? (0, exports.normalizeCardId)(upCard) : null;
+    if (isOrderedUp && physicalUpCard && discard) {
+        const upcardIdx = hands[dealer].indexOf(physicalUpCard);
         if (upcardIdx !== -1) {
             hands[dealer].splice(upcardIdx, 1);
             hands[dealer].push(discard);
@@ -328,7 +403,7 @@ function calculatePlayerCards(deal, ruleset) {
  * evaluating trick winners and computing the deal's score change.
  */
 function compileDealSteps(deal, metadata = {}) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c;
     const players = (metadata.players || ["Player 0", "Player 1", "Player 2", "Player 3"]).map((p) => typeof p === "string" ? p : p.name);
     const ruleset = metadata.ruleset;
     let aloneSeat = null;
@@ -339,10 +414,8 @@ function compileDealSteps(deal, metadata = {}) {
     const biddingPhase = deal.phases ? deal.phases.find((p) => p.type === "EUCHRE_BIDDING") : null;
     if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
         isAlone = Boolean(biddingPhase.isAlone);
-        const callIndex = biddingPhase.calls.findIndex((c) => !(0, exports.isPass)(c));
-        if (callIndex !== -1) {
-            const dealer = (_a = deal.initialState.dealer) !== null && _a !== void 0 ? _a : 0;
-            callerSeat = (dealer + 1 + callIndex) % 4;
+        callerSeat = determineMaker(deal, ruleset);
+        if (callerSeat !== null) {
             aloneSeat = callerSeat;
             if (isAlone) {
                 sitOutSeat = (aloneSeat + 2) % 4;
@@ -352,12 +425,13 @@ function compileDealSteps(deal, metadata = {}) {
     }
     // Reconstruct starting player hands if not explicitly present in the EGN
     const initialHands = inferPlayerCards(deal, ruleset);
-    const dealer = (_b = deal.initialState.dealer) !== null && _b !== void 0 ? _b : 0;
+    const dealer = (_a = deal.initialState.dealer) !== null && _a !== void 0 ? _a : 0;
     const upCard = deal.initialState.upCard;
+    const physicalUpCard = upCard ? (0, exports.normalizeCardId)(upCard) : null;
     const orderCallIndex = biddingPhase ? biddingPhase.calls.findIndex((c) => !(0, exports.isPass)(c)) : -1;
     const isOrderedUp = orderCallIndex >= 0 && orderCallIndex < 4;
     const discard = biddingPhase === null || biddingPhase === void 0 ? void 0 : biddingPhase.discard;
-    const hasDiscard = Boolean(isOrderedUp && upCard && discard);
+    const hasDiscard = Boolean(isOrderedUp && physicalUpCard && discard);
     const compiled = [];
     // Initial step
     compiled.push({
@@ -376,14 +450,14 @@ function compileDealSteps(deal, metadata = {}) {
         return compiled;
     // Phase 1: Bidding calls
     if (biddingPhase && biddingPhase.type === "EUCHRE_BIDDING") {
-        let caller = (dealer + 1) % 4;
+        let caller = (ruleset === null || ruleset === void 0 ? void 0 : ruleset.dealer_bids_first) ? dealer : (dealer + 1) % 4;
         biddingPhase.calls.forEach((call, index) => {
             var _a;
             const annot = biddingPhase.callAnnotations ? biddingPhase.callAnnotations[index] : null;
             const currentHands = compiled[compiled.length - 1].hands.map((h) => [...h]);
             // If dealer is ordered up the upcard in first 4 calls and discard is given:
             // Remove discard from dealer hand and add the upcard at the order-up call step
-            if (hasDiscard && index === orderCallIndex && upCard && discard) {
+            if (hasDiscard && index === orderCallIndex && physicalUpCard && discard) {
                 const discIdx = currentHands[dealer].indexOf(discard);
                 if (discIdx !== -1) {
                     currentHands[dealer].splice(discIdx, 1);
@@ -391,8 +465,8 @@ function compileDealSteps(deal, metadata = {}) {
                 else {
                     currentHands[dealer] = currentHands[dealer].filter((c) => c !== discard);
                 }
-                if (!currentHands[dealer].includes(upCard)) {
-                    currentHands[dealer].push(upCard);
+                if (!currentHands[dealer].includes(physicalUpCard)) {
+                    currentHands[dealer].push(physicalUpCard);
                 }
             }
             let stepAnnotation = Array.isArray(annot) ? annot.join("\n") : annot || `Player ${caller} called: ${call}`;
@@ -427,17 +501,17 @@ function compileDealSteps(deal, metadata = {}) {
     const playPhase = deal.phases.find((p) => p.type === "TRICK_PLAY");
     if (playPhase && playPhase.type === "TRICK_PLAY") {
         const activeHands = compiled[compiled.length - 1].hands.map((h) => [...h]);
-        if (hasDiscard && upCard && discard && activeHands[dealer].includes(discard)) {
+        if (hasDiscard && physicalUpCard && discard && activeHands[dealer].includes(discard)) {
             const discIdx = activeHands[dealer].indexOf(discard);
             if (discIdx !== -1) {
                 activeHands[dealer].splice(discIdx, 1);
             }
-            if (!activeHands[dealer].includes(upCard)) {
-                activeHands[dealer].push(upCard);
+            if (!activeHands[dealer].includes(physicalUpCard)) {
+                activeHands[dealer].push(physicalUpCard);
             }
         }
         const trump = determineTrump(deal);
-        let leadSeat = determineLeadSeat(deal, (_c = ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_lead) !== null && _c !== void 0 ? _c : "LEFT_OF_DEALER");
+        let leadSeat = determineLeadSeat(deal, (_b = ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_lead) !== null && _b !== void 0 ? _b : "LEFT_OF_DEALER", ruleset);
         playPhase.tricks.forEach((trickCards, trickIndex) => {
             const currentTrickPlayed = [null, null, null, null];
             trickCards.forEach((card, cardIndex) => {
@@ -484,27 +558,59 @@ function compileDealSteps(deal, metadata = {}) {
     // Calculate final score changes for this deal
     let team0Change = 0;
     let team1Change = 0;
-    if (callingTeamTricks >= 3) {
-        const lonerMarchScore = (_d = ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_march_score) !== null && _d !== void 0 ? _d : 4;
-        const points = callingTeamTricks === 5 ? (isAlone ? lonerMarchScore : 2) : 1;
-        if (callingTeam === 0)
-            team0Change = points;
-        else
-            team1Change = points;
-    }
-    else if (defendingTeamTricks >= 3) {
-        const lonerEuchredScore = isAlone && (ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_euchred_score) ? ruleset.loner_euchred_score : 2;
-        const points = lonerEuchredScore; // Euchred = 2 points (or custom loner_euchred_score)
-        if (callingTeam === 0)
-            team1Change = points;
-        else
-            team0Change = points;
+    const totalTricks = callingTeamTricks + defendingTeamTricks;
+    if (totalTricks > 0) {
+        const handTricks = Math.max(5, totalTricks);
+        const majority = Math.floor(handTricks / 2) + 1;
+        const requiredMakerTricks = isAlone && (ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_requires_all_tricks)
+            ? handTricks
+            : (ruleset === null || ruleset === void 0 ? void 0 : ruleset.maker_must_take_one_more)
+                ? majority + 1
+                : majority;
+        const requiredDefenderTricks = handTricks - requiredMakerTricks + 1;
+        const lonerMarchScore = (_c = ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_march_score) !== null && _c !== void 0 ? _c : 4;
+        if (callingTeamTricks >= requiredMakerTricks) {
+            const points = callingTeamTricks === handTricks ? (isAlone ? lonerMarchScore : 2) : 1;
+            if (callingTeam === 0)
+                team0Change = points;
+            else
+                team1Change = points;
+        }
+        else if (defendingTeamTricks >= requiredDefenderTricks) {
+            const baseEuchre = isAlone && (ruleset === null || ruleset === void 0 ? void 0 : ruleset.loner_euchred_score) ? ruleset.loner_euchred_score : 2;
+            const points = (ruleset === null || ruleset === void 0 ? void 0 : ruleset.super_euchre) && defendingTeamTricks === handTricks ? lonerMarchScore : baseEuchre;
+            if (callingTeam === 0)
+                team1Change = points;
+            else
+                team0Change = points;
+        }
     }
     // Attach final score change to all compiled steps
     compiled.forEach((step) => {
         step.scoreChange = [team0Change, team1Change];
     });
     return compiled;
+}
+/**
+ * Determines whether a game has reached its completion condition given the current score,
+ * number of deals played, and ruleset.
+ * Honors `win_by_two` for winning-score games and ignores it for fixed `num_deals` games.
+ */
+function isGameComplete(score, dealsPlayed, ruleset) {
+    var _a;
+    if ((ruleset === null || ruleset === void 0 ? void 0 : ruleset.num_deals) && ruleset.num_deals > 0) {
+        return dealsPlayed >= ruleset.num_deals;
+    }
+    const target = (_a = ruleset === null || ruleset === void 0 ? void 0 : ruleset.winning_score) !== null && _a !== void 0 ? _a : 10;
+    if (target <= 0)
+        return false;
+    const reachedTarget = Math.max(score[0], score[1]) >= target;
+    if (!reachedTarget)
+        return false;
+    if (ruleset === null || ruleset === void 0 ? void 0 : ruleset.win_by_two) {
+        return Math.abs(score[0] - score[1]) >= 2;
+    }
+    return true;
 }
 
 // Universal browser global & CommonJS export attachment

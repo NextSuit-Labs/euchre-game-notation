@@ -26,7 +26,8 @@ _VALID_MATCH_TYPES = frozenset(
         "DUPLICATE",
     }
 )
-_CARD_RE = re.compile(r"^(?:[2-9TJQKA][shcd]|JK|[0-9]|1[0-9]|2[01])$")
+_CARD_RE = re.compile(r"^(?:[78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|[2-6][shcd]|JK|[0-9]|1[0-9]|2[01])$")
+_UPCARD_RE = re.compile(r"^(?:[78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc]|[2-6][shcd]|JK|[0-9]|1[0-9]|2[01])$")
 
 
 def validate_deal(deal: Any) -> dict[str, Any]:
@@ -42,7 +43,7 @@ def validate_deal(deal: Any) -> dict[str, Any]:
         if not isinstance(init.get("dealer"), int):
             errors.append({"instancePath": "/initialState/dealer", "message": "dealer must be an integer"})
         up = init.get("upCard")
-        if not isinstance(up, str) or not _CARD_RE.match(up):
+        if not isinstance(up, str) or not _UPCARD_RE.match(up):
             errors.append({"instancePath": "/initialState/upCard", "message": f"Invalid upCard: {up!r}"})
     if not isinstance(deal.get("phases"), list):
         errors.append({"instancePath": "/phases", "message": "phases must be a list"})

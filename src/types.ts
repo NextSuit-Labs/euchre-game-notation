@@ -16,12 +16,13 @@
 
 /**
  * Core TypeScript definitions for Euchre Game Notation (EGN).
- * Maps directly to the EGN schema v1.6 family.
+ * Maps directly to the EGN schema v1.7 family.
  */
 
 export type Card = string; // Pattern: ^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$
+export type UpCard = string; // Pattern: ^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$
 
-export type Call = "Pass" | "Order" | "p" | "o" | "s" | "h" | "d" | "c" | "n" | "x";
+export type Call = "Pass" | "Order" | "p" | "o" | "s" | "h" | "d" | "c" | "n" | "l" | "x";
 
 export interface CompletionConditions {
   winning_score?: number;
@@ -44,6 +45,12 @@ export interface Ruleset extends CompletionConditions {
   allow_no_trump?: boolean;
   fast_break?: boolean;
   four_trick_tokens?: boolean;
+  loner_requires_all_tricks?: boolean;
+  super_euchre?: boolean;
+  allow_low_no_trump?: boolean;
+  win_by_two?: boolean;
+  maker_must_take_one_more?: boolean;
+  dealer_bids_first?: boolean;
 }
 
 export interface Metadata {
@@ -72,7 +79,7 @@ export type Player = string | PlayerObject;
 
 export interface InitialState {
   dealer: number;
-  upCard: Card;
+  upCard: UpCard;
   playerCards?: Card[][];
 }
 

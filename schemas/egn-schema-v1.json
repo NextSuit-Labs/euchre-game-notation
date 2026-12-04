@@ -11,7 +11,7 @@
     },
     "version": {
       "type": "string",
-      "pattern": "^1\\.[23456](?:\\.\\d+)?$"
+      "pattern": "^1\\.[234567](?:\\.\\d+)?$"
     },
     "metadata": {
       "type": "object",
@@ -166,6 +166,36 @@
             "four_trick_tokens": {
               "type": "boolean",
               "default": false
+            },
+            "loner_requires_all_tricks": {
+              "type": "boolean",
+              "default": false,
+              "description": "Loners must take all 5 tricks to score max points; losing even one trick results in a euchre."
+            },
+            "super_euchre": {
+              "type": "boolean",
+              "default": false,
+              "description": "If the defending team takes all 5 tricks, they score the same points as a loner march."
+            },
+            "allow_low_no_trump": {
+              "type": "boolean",
+              "default": false,
+              "description": "Allows an 'l' bid (Low No Trump), which plays like No Trump except 9s are high instead of Aces."
+            },
+            "win_by_two": {
+              "type": "boolean",
+              "default": false,
+              "description": "Game does not end until a team reaches winning_score and leads by at least two points. Ignored for non-winning-score games."
+            },
+            "maker_must_take_one_more": {
+              "type": "boolean",
+              "default": false,
+              "description": "The making team must take an additional trick (i.e. 4 instead of 3 in 5-trick games) to score 1 point; fewer tricks is a euchre."
+            },
+            "dealer_bids_first": {
+              "type": "boolean",
+              "default": false,
+              "description": "The dealer starts the bidding instead of seat 1 (left of dealer)."
             }
           },
           "allOf": [
@@ -235,7 +265,7 @@
                     "maximum": 9
                   },
                   "upCard": {
-                    "$ref": "#/definitions/card"
+                    "$ref": "#/definitions/upCard"
                   },
                   "playerCards": {
                     "type": "array",
@@ -299,6 +329,11 @@
       "type": "string",
       "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$"
     },
+    "upCard": {
+      "type": "string",
+      "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$",
+      "description": "The turned-up card. A Benny (Joker) upcard is 'B' (always Spades) or 'Bs'/'Bh'/'Bd'/'Bc' when the dealer names the suit prior to looking at their hand. Every other occurrence of the Benny uses 'B'."
+    },
     "cardList": {
       "type": "array",
       "maxItems": 10,
@@ -335,6 +370,7 @@
               "d",
               "c",
               "n",
+              "l",
               "x"
             ]
           }

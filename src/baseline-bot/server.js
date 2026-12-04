@@ -2,11 +2,11 @@
  * MIT License
  *
  * Self-contained, zero-dependency Node.js Bot Server for the
- * International Euchre Bot Competition (Protocol v1.0).
+ * Euchre Bot Arena (Protocol v1.1).
  *
  * Endpoints:
  *   GET  /                    - Human-readable status page (safe, no secrets)
- *   GET  /v1/health           - Protocol v1.0 health & capabilities declaration
+ *   GET  /v1/health           - Protocol v1.1 health & capabilities declaration
  *   POST /v1/tournament-start - Optional HMAC-signed tournament budget handshake
  *   POST /v1/decide           - Single decision (Standard JSON, optional gzip)
  *   POST /v1/decide-batch     - Batch decisions (Binary EB/ER, Compact JSON, or Standard JSON + gzip)
@@ -221,6 +221,54 @@ function createBotServer(options = {}) {
     : (event) => defaultReadTracker.observeGameEnd(event);
   const protocolVersion = options.protocolVersion || PROTOCOL_VERSION;
 
+  // Example Protocol v1.1 `/v1/game-end` usage: persist every Nth completed game
+  // (default: every 10th game) to `data/` as a JSON snapshot combining the game-end
+  // callback payload with the tracked per-game read state. Bot developers can adapt
+  // this pattern for offline replay analysis, telemetry, or RL/ML training pipelines,
+  // or disable it by setting `PERSIST_EVERY_N_GAMES=0` (or `persistEveryNGames: 0`).
+  const dataDir = options.dataDir !== undefined
+    ? options.dataDir
+    : (process.env.DATA_DIR || path.join(__dirname, 'data'));
+  const rawPersistN = options.persistEveryNGames !== undefined
+    ? Number(options.persistEveryNGames)
+    : (process.env.PERSIST_EVERY_N_GAMES !== undefined ? Number(process.env.PERSIST_EVERY_N_GAMES) : 10);
+  const persistEveryNGames = Number.isFinite(rawPersistN) && rawPersistN >= 0 ? Math.floor(rawPersistN) : 10;
+  let gamesCompleted = 0;
+
+  /**
+   * Example helper showing how to consume `/v1/game-end` callback data by writing
+   * every Nth game's final summary and `GameReadTracker` state to `data/`.
+   */
+  function persistGameSnapshot(event, gameCount) {
+    if (!dataDir || persistEveryNGames <= 0 || gameCount % persistEveryNGames !== 0) {
+      return null;
+    }
+    try {
+      fs.mkdirSync(dataDir, { recursive: true });
+      const safeGameId = String((event && event.gameId) || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const fileName = `game-${String(gameCount).padStart(5, '0')}-${safeGameId}.json`;
+      const filePath = path.join(dataDir, fileName);
+      const tracked = event && event.gameId ? defaultReadTracker.getGameState(event.gameId) : null;
+      const snapshot = {
+        recordedAt: new Date().toISOString(),
+        gameNumber: gameCount,
+        gameId: event && event.gameId ? event.gameId : null,
+        seat: event && event.seat ? event.seat : null,
+        finalScores: event && event.finalScores ? event.finalScores : null,
+        winner: event && event.winner ? event.winner : null,
+        forfeitedBy: event && event.forfeitedBy !== undefined ? event.forfeitedBy : null,
+        handsPlayed: event && event.handsPlayed !== undefined ? event.handsPlayed : null,
+        lastHand: event && event.lastHand !== undefined ? event.lastHand : null,
+        reads: tracked ? { seats: tracked.seats } : null,
+      };
+      fs.writeFileSync(filePath, JSON.stringify(snapshot, null, 2) + '\n', 'utf8');
+      return filePath;
+    } catch (err) {
+      console.warn(`[Euchre Bot Server] Failed to persist game #${gameCount} snapshot:`, err && err.message ? err.message : err);
+      return null;
+    }
+  }
+
   function buildDecideContext(req) {
     const raw = Number(req.headers['x-arena-timeout-ms']);
     return {
@@ -279,9 +327,9 @@ function createBotServer(options = {}) {
     omitLegalActions: true,
     ...(protocolVersion === '1.1'
       ? {
-          lastHandSummary: options.lastHandSummary !== undefined ? Boolean(options.lastHandSummary) : true,
-          gameEndCallback: options.gameEndCallback !== undefined ? Boolean(options.gameEndCallback) : true,
-        }
+        lastHandSummary: options.lastHandSummary !== undefined ? Boolean(options.lastHandSummary) : true,
+        gameEndCallback: options.gameEndCallback !== undefined ? Boolean(options.gameEndCallback) : true,
+      }
       : {}),
   };
 
@@ -407,6 +455,8 @@ function createBotServer(options = {}) {
         if (route === '/v1/game-end') {
           const eventPayload = JSON.parse(decodedBody.toString('utf8'));
           await runHandler(() => onGameEnd(eventPayload));
+          gamesCompleted += 1;
+          persistGameSnapshot(eventPayload, gamesCompleted);
           return sendJson(req, res, 200, { ok: true });
         }
 

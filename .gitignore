@@ -23,6 +23,7 @@ UNTRACKED*
 # Environment files (may contain secrets such as ARENA_HMAC_SECRET)
 .env
 .env.local
+src/baseline-bot/data/*.json
 
 # Python build & virtual environments
 .venv/

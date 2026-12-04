@@ -6,9 +6,12 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Optional
 
 from ..bitpacker import unpack_deal
+
+_SUITED_BENNY_RE = re.compile(r"^B[shdc]$", re.IGNORECASE)
 
 
 def is_pass(call: str) -> bool:
@@ -19,13 +22,33 @@ def is_order(call: str) -> bool:
     return call in ("Order", "o")
 
 
+def is_benny(card: Optional[str]) -> bool:
+    return bool(card and (card == "B" or _SUITED_BENNY_RE.match(card)))
+
+
+def normalize_card_id(card: str) -> str:
+    return "B" if is_benny(card) else card
+
+
+def get_upcard_suit(up_card: Optional[str]) -> Optional[str]:
+    if not up_card:
+        return None
+    if up_card == "B":
+        return "s"
+    if _SUITED_BENNY_RE.match(up_card):
+        return up_card[1].lower()
+    if len(up_card) >= 2:
+        return up_card[1].lower()
+    return None
+
+
 def determine_trump(deal: dict[str, Any]) -> Optional[str]:
     phases = deal.get("phases") or []
     bidding = next((p for p in phases if p.get("type") == "EUCHRE_BIDDING"), None)
     if not bidding:
         return None
     up_card = (deal.get("initialState") or {}).get("upCard")
-    upcard_suit = up_card[1].lower() if up_card and len(up_card) >= 2 else None
+    upcard_suit = get_upcard_suit(up_card)
     calls = bidding.get("calls") or []
     call_index = next((i for i, c in enumerate(calls) if not is_pass(c)), -1)
     if call_index == -1:
@@ -33,10 +56,14 @@ def determine_trump(deal: dict[str, Any]) -> Optional[str]:
     call = calls[call_index]
     if call_index < 4:
         return upcard_suit if is_order(call) else None
-    return call.lower() if call.lower() in ("s", "h", "c", "d") else None
+    normalized = call.lower()
+    return normalized if normalized in ("s", "h", "c", "d", "n", "l") else None
 
 
-def determine_maker(deal: dict[str, Any]) -> Optional[int]:
+def determine_maker(
+    deal: dict[str, Any],
+    ruleset: Optional[dict[str, Any]] = None,
+) -> Optional[int]:
     phases = deal.get("phases") or []
     bidding = next((p for p in phases if p.get("type") == "EUCHRE_BIDDING"), None)
     if not bidding:
@@ -46,7 +73,8 @@ def determine_maker(deal: dict[str, Any]) -> Optional[int]:
     call_index = next((i for i, c in enumerate(calls) if not is_pass(c)), -1)
     if call_index == -1:
         return None
-    return (dealer + call_index + 1) % 4
+    offset = 0 if (ruleset or {}).get("dealer_bids_first") else 1
+    return (dealer + call_index + offset) % 4
 
 
 def determine_is_alone(deal: dict[str, Any]) -> bool:
@@ -55,13 +83,17 @@ def determine_is_alone(deal: dict[str, Any]) -> bool:
     return bool(bidding.get("isAlone", False)) if bidding else False
 
 
-def determine_lead_seat(deal: dict[str, Any], loner_lead: str = "LEFT_OF_DEALER") -> int:
+def determine_lead_seat(
+    deal: dict[str, Any],
+    loner_lead: str = "LEFT_OF_DEALER",
+    ruleset: Optional[dict[str, Any]] = None,
+) -> int:
     phases = deal.get("phases") or []
     bidding = next((p for p in phases if p.get("type") == "EUCHRE_BIDDING"), None)
     if not bidding:
         return 0
     dealer = (deal.get("initialState") or {}).get("dealer", 0)
-    maker = determine_maker(deal)
+    maker = determine_maker(deal, ruleset)
     if bidding.get("isAlone") and maker is not None:
         if loner_lead == "LEFT_OF_LONER":
             return (maker + 1) % 4
@@ -75,12 +107,26 @@ def get_left_bower_suit(trump: str) -> Optional[str]:
 
 
 def get_card_value(card: str, led_suit: str, trump: str) -> int:
-    if not card or len(card) < 2:
+    if not card:
         return -1
-    rank = card[0]
-    suit = card[1].lower()
     t = trump.lower()
     led = led_suit.lower()
+    if is_benny(card):
+        return 0 if t == "l" else 101
+    if len(card) < 2:
+        return 0
+    rank = card[0]
+    suit = card[1].lower()
+    if t == "n":
+        if suit == led:
+            vals = {"A": 14, "K": 13, "Q": 12, "J": 11, "T": 10, "9": 9, "8": 8, "7": 7}
+            return 40 + vals.get(rank, 0)
+        return 0
+    if t == "l":
+        if suit == led:
+            vals = {"7": 14, "8": 13, "9": 12, "T": 11, "J": 10, "Q": 9, "K": 8, "A": 7}
+            return 40 + vals.get(rank, 0)
+        return 0
     if rank == "J" and suit == t:
         return 100
     if rank == "J" and suit == get_left_bower_suit(t):
@@ -97,7 +143,15 @@ def get_card_value(card: str, led_suit: str, trump: str) -> int:
 def get_winner_index(trick_cards: list[str], trump: str) -> int:
     if not trick_cards:
         return 0
-    led_suit = trick_cards[0][1].lower()
+    t = trump.lower()
+    if is_benny(trick_cards[0]):
+        if t == "l":
+            first_non_benny = next((c for c in trick_cards if not is_benny(c) and len(c) >= 2), None)
+            led_suit = first_non_benny[1].lower() if first_non_benny else ""
+        else:
+            led_suit = t
+    else:
+        led_suit = trick_cards[0][1].lower() if len(trick_cards[0]) >= 2 else ""
     best_val = -1
     best_idx = 0
     for idx, card in enumerate(trick_cards):
@@ -149,10 +203,8 @@ def infer_player_cards(
 
     sit_out_seat: Optional[int] = None
     if bidding:
-        calls = bidding.get("calls") or []
-        call_idx = next((i for i, c in enumerate(calls) if not is_pass(c)), -1)
-        if call_idx != -1 and bidding.get("isAlone"):
-            caller_seat = (dealer + 1 + call_idx) % 4
+        caller_seat = determine_maker(parsed, ruleset)
+        if caller_seat is not None and bidding.get("isAlone"):
             sit_out_seat = (caller_seat + 2) % 4
 
     hands: list[list[str]] = [[], [], [], []]
@@ -188,7 +240,7 @@ def infer_player_cards(
 
     trump = determine_trump(parsed)
     loner_lead = (ruleset or {}).get("loner_lead", "LEFT_OF_DEALER")
-    lead_seat = determine_lead_seat(parsed, loner_lead)
+    lead_seat = determine_lead_seat(parsed, loner_lead, ruleset)
     num_expected = 3 if sit_out_seat is not None else 4
 
     for trick_cards in play["tricks"]:
@@ -209,10 +261,11 @@ def infer_player_cards(
     is_ordered_up = 0 <= order_call_idx < 4
     discard = bidding.get("discard") if bidding else None
     up_card = init.get("upCard")
+    physical_up_card = normalize_card_id(up_card) if up_card else None
 
-    if is_ordered_up and up_card and discard:
-        if up_card in hands[dealer]:
-            hands[dealer].remove(up_card)
+    if is_ordered_up and physical_up_card and discard:
+        if physical_up_card in hands[dealer]:
+            hands[dealer].remove(physical_up_card)
             hands[dealer].append(discard)
         elif discard not in hands[dealer]:
             hands[dealer].append(discard)
@@ -249,16 +302,17 @@ def compile_deal_steps(
         is_alone = bool(bidding.get("isAlone", False))
         calls = bidding.get("calls") or []
         order_call_idx = next((i for i, c in enumerate(calls) if not is_pass(c)), -1)
-        if order_call_idx != -1:
-            caller_seat = (dealer + 1 + order_call_idx) % 4
+        caller_seat = determine_maker(deal, ruleset)
+        if caller_seat is not None:
             if is_alone:
                 sit_out_seat = (caller_seat + 2) % 4
             calling_team = caller_seat % 2
 
     initial_hands = infer_player_cards(deal, ruleset)
     is_ordered_up = 0 <= order_call_idx < 4
+    physical_up_card = normalize_card_id(up_card) if up_card else None
     discard = bidding.get("discard") if bidding else None
-    has_discard = bool(is_ordered_up and up_card and discard)
+    has_discard = bool(is_ordered_up and physical_up_card and discard)
 
     compiled: list[dict[str, Any]] = [
         {
@@ -281,16 +335,16 @@ def compile_deal_steps(
         return compiled
 
     if bidding:
-        caller = (dealer + 1) % 4
+        caller = dealer if (ruleset or {}).get("dealer_bids_first") else (dealer + 1) % 4
         call_anns = bidding.get("callAnnotations") or {}
         for idx, call in enumerate(bidding.get("calls") or []):
             annot = call_anns.get(idx) if idx in call_anns else call_anns.get(str(idx))
             current_hands = [list(h) for h in compiled[-1]["hands"]]
-            if has_discard and idx == order_call_idx and up_card and discard:
+            if has_discard and idx == order_call_idx and physical_up_card and discard:
                 if discard in current_hands[dealer]:
                     current_hands[dealer].remove(discard)
-                if up_card not in current_hands[dealer]:
-                    current_hands[dealer].append(up_card)
+                if physical_up_card not in current_hands[dealer]:
+                    current_hands[dealer].append(physical_up_card)
 
             step_ann = (
                 "\n".join(annot)
@@ -329,13 +383,13 @@ def compile_deal_steps(
     play = next((p for p in phases if p.get("type") == "TRICK_PLAY"), None)
     if play:
         active_hands = [list(h) for h in compiled[-1]["hands"]]
-        if has_discard and up_card and discard and discard in active_hands[dealer]:
+        if has_discard and physical_up_card and discard and discard in active_hands[dealer]:
             active_hands[dealer].remove(discard)
-            if up_card not in active_hands[dealer]:
-                active_hands[dealer].append(up_card)
+            if physical_up_card not in active_hands[dealer]:
+                active_hands[dealer].append(physical_up_card)
 
         trump = determine_trump(deal)
-        lead_seat = determine_lead_seat(deal, (ruleset or {}).get("loner_lead", "LEFT_OF_DEALER"))
+        lead_seat = determine_lead_seat(deal, (ruleset or {}).get("loner_lead", "LEFT_OF_DEALER"), ruleset)
         play_anns = play.get("playAnnotations") or {}
 
         for trick_idx, trick_cards in enumerate(play.get("tricks") or []):
@@ -381,25 +435,67 @@ def compile_deal_steps(
 
     team0_change = 0
     team1_change = 0
-    if calling_tricks >= 3:
-        loner_march = (ruleset or {}).get("loner_march_score", 4)
-        pts = (loner_march if is_alone else 2) if calling_tricks == 5 else 1
-        if calling_team == 0:
-            team0_change = pts
+    total_tricks = calling_tricks + defending_tricks
+    if total_tricks > 0:
+        rs = ruleset or {}
+        hand_tricks = max(5, total_tricks)
+        majority = (hand_tricks // 2) + 1
+        if is_alone and rs.get("loner_requires_all_tricks"):
+            required_maker_tricks = hand_tricks
+        elif rs.get("maker_must_take_one_more"):
+            required_maker_tricks = majority + 1
         else:
-            team1_change = pts
-    elif defending_tricks >= 3:
-        loner_euchre = (
-            (ruleset or {}).get("loner_euchred_score")
-            if is_alone and (ruleset or {}).get("loner_euchred_score")
-            else 2
-        )
-        if calling_team == 0:
-            team1_change = loner_euchre
-        else:
-            team0_change = loner_euchre
+            required_maker_tricks = majority
+        required_defender_tricks = hand_tricks - required_maker_tricks + 1
+        loner_march = rs.get("loner_march_score", 4)
+
+        if calling_tricks >= required_maker_tricks:
+            pts = (loner_march if is_alone else 2) if calling_tricks == hand_tricks else 1
+            if calling_team == 0:
+                team0_change = pts
+            else:
+                team1_change = pts
+        elif defending_tricks >= required_defender_tricks:
+            base_euchre = (
+                rs.get("loner_euchred_score")
+                if is_alone and rs.get("loner_euchred_score")
+                else 2
+            )
+            pts = (
+                loner_march
+                if rs.get("super_euchre") and defending_tricks == hand_tricks
+                else base_euchre
+            )
+            if calling_team == 0:
+                team1_change = pts
+            else:
+                team0_change = pts
 
     for step in compiled:
         step["scoreChange"] = [team0_change, team1_change]
 
     return compiled
+
+
+def is_game_complete(
+    score: list[int] | tuple[int, int],
+    deals_played: int,
+    ruleset: Optional[dict[str, Any]] = None,
+) -> bool:
+    """Return True when the game has met its completion condition (honoring win_by_two)."""
+    rs = ruleset or {}
+    num_deals = rs.get("num_deals")
+    if num_deals and num_deals > 0:
+        return deals_played >= num_deals
+
+    target = rs.get("winning_score", 10)
+    if target <= 0:
+        return False
+
+    if max(score[0], score[1]) < target:
+        return False
+
+    if rs.get("win_by_two"):
+        return abs(score[0] - score[1]) >= 2
+
+    return True

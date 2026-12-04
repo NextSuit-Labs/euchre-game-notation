@@ -33,9 +33,9 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.6.9`
-- **Schema family:** `1.6` (EGN) / `1.3` (EMN)
-- **Highlights:** Added the zero-dependency **Python utilities package (`python/`)** with bit-exact TypeScript parity (bitpacker V0–V3, `.egnb`/`.emnb` binary codecs, rules engine, `infer_player_cards`, gameplay validation, canonical SHA-256 hashing, and EMN v1.3); added the **NextSuit Bot Arena Protocol Specification** (`schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md`); and outbound WSS Client Tunnel mode (`--tunnel` / `nextsuit-bridge.cjs`) in `src/baseline-bot/`.
+- **Current npm package:** `1.7.0`
+- **Schema family:** `1.7` (EGN) / `1.3` (EMN)
+- **Highlights:** Added **EGN Schema v1.7** with 6 new alternate ruleset flags (`loner_requires_all_tricks`, `super_euchre`, `allow_low_no_trump`, `win_by_two`, `maker_must_take_one_more`, `dealer_bids_first`) and the `"l"` (Low No Trump) bidding call across JSON Schema, Protobuf, TypeScript & Python engines (including `isGameComplete` / `is_game_complete`), and the Baseline Replayer; added [What Can I Do With an EGN?](docs/what-can-i-do-with-an-egn.md).
 
 See [changelog.md](changelog.md) for full release details.
 
@@ -53,7 +53,7 @@ An `.egn` file purposefully strips out easily calculated metrics—such as trick
 
 ---
 
-## 🛠️ File Structure Example (EGN v1.6)
+## 🛠️ File Structure Example (EGN v1.7)
 
 Under the hood, an `.egn` file utilizes human-readable, web-native JSON structural primitives:
 
@@ -652,7 +652,7 @@ The **[Euchre Bot Arena](https://nextsuit.org/bots)** is an open, high-throughpu
 To help bot developers get started quickly, this repository includes a standalone, MIT-licensed starter bot server in [`src/baseline-bot/`](src/baseline-bot/):
 * **Zero Runtime Dependencies**: Pure Node.js 18+ (`http`, `crypto`, `zlib`, `fs`, `path`) with no `npm install` or build step required.
 * **Two Run Modes (HTTP Server or Outbound Client Tunnel)**: Run as a standard HTTPS/HTTP server (`npm start`) or connect outbound over WSS from any local/GPU machine with zero hosting costs via `npm run start:tunnel` (powered by [`src/baseline-bot/nextsuit-bridge.cjs`](src/baseline-bot/nextsuit-bridge.cjs), which can also tunnel external Python/Rust/Go/C++ local bots via `npm run bridge`).
-* **Full Protocol v1.0 Support**: Handles Standard JSON, Compact JSON, and Binary `EB`/`ER` batch encodings, gzip compression, HMAC-SHA256 authentication (`ARENA_HMAC_SECRET`), `X-Arena-Timeout-Ms` deadline forwarding, and `/v1/tournament-start`.
+* **Full Protocol v1.0 & v1.1 Support**: Handles Standard JSON, Compact JSON (including `lh` last-hand summaries), and Binary `EB` v1/v2 → `ER` v1 batch encodings, gzip compression, HMAC-SHA256 authentication (`ARENA_HMAC_SECRET`), `X-Arena-Timeout-Ms` deadline forwarding, `/v1/tournament-start`, and `/v1/game-end`.
 * **Pluggable AI Brain**: Replace `chooseAction(request)` in [`src/baseline-bot/lib/strategy.js`](src/baseline-bot/lib/strategy.js) or pass an async `decideFn` / `decideBatchFn` to `createBotServer`, backed by full TypeScript definitions in [`src/baseline-bot/types.d.ts`](src/baseline-bot/types.d.ts).
 * **Built-In Self-Test**: Run `npm --prefix src/baseline-bot test` to verify all endpoints, encodings, auth, rules, and WSS Client Tunnel roundtrips locally.
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "euchre-game-notation"
-version = "1.6.9"
+version = "1.7.0"
 description = "Python utilities for Euchre Game Notation (EGN) and Euchre Match Notation (EMN) — bitpacking, .egnb/.emnb binary conversion, rules engine, hand inference, gameplay validation, and canonical hashing."
 readme = "README.md"
 license = { text = "Apache-2.0" }

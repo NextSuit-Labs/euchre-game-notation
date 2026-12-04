@@ -4,6 +4,27 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-04
+### Added & Improved
+- **EGN Schema Version `1.7`**:
+  - Bumped canonical EGN schema version to `1.7` (`SCHEMA_VERSION = "1.7"`, supporting `1.2` through `1.7` and patch aliases for full backward compatibility) and package version to `1.7.0` (TypeScript/npm and Python `pyproject.toml`).
+  - Added 6 new boolean ruleset flags (`default: false`) to `schemas/egn-schema-v1.json`, `schemas/egn-common.proto` (fields `18`–`23`), `src/types.ts`, `python/src/euchre_game_notation/converter.py`, and `docs/alternate-rules.md`:
+    - `loner_requires_all_tricks`: Loners must take all tricks to score `loner_march_score`; losing even one trick results in a euchre.
+    - `super_euchre`: A full defensive sweep awards `loner_march_score` (takes precedence over `loner_euchred_score` on loners).
+    - `allow_low_no_trump`: Enables the `"l"` (Low No Trump) Round 2 call (no bowers, inverted rank order `7 > 8 > 9 > T > J > Q > K > A`).
+    - `win_by_two`: Requires reaching `winning_score` and leading by at least 2 points (ignored for fixed `num_deals` games).
+    - `maker_must_take_one_more`: Raises the maker's required trick threshold to majority + 1 (e.g., 4 of 5 tricks).
+    - `dealer_bids_first`: Shifts bidding to start with the dealer while keeping Trick 1 lead at seat 1 (or `LEFT_OF_LONER`).
+  - Added `"l"` to the `biddingPhase.calls` enum and `Call` union type.
+  - Added suited Benny (Joker) upcard notation (`"Bs"`, `"Bh"`, `"Bd"`, `"Bc"` when the dealer names the suit prior to looking at their hand; `"B"` for always-Spades; `"B"` everywhere else) with full Benny engine valuation (highest trump, solo trump in `"n"`, worthless in `"l"`), gameplay validation, and Baseline Replayer rendering.
+- **TypeScript & Python Rules Engine Support**:
+  - Updated `src/engine/rules.ts`, `src/engine/validation.ts`, and the Python mirror (`python/src/euchre_game_notation/engine/`) to evaluate all 6 new rules, plus `"n"` (No Trump) and `"l"` (Low No Trump) trick valuation and Round 2 opt-in validation.
+  - Added and exported `isGameComplete` (TypeScript) and `is_game_complete` (Python) for completion-condition checks including `win_by_two`.
+- **Baseline Replayer, Baseline Bot & Ecosystem Docs**:
+  - Updated `src/baseline-replayer/` (`replayer.js`, `index.html`, regenerated `rules-engine.js`) to display `No Trump` / `Low No Trump` calls, highlight the correct maker under `dealer_bids_first`, list active alternate rules, and display `(Game Over)` / `(Win by 2 - In Progress)` status.
+  - Added an example `/v1/game-end` persistence hook in `src/baseline-bot/` (`data/`, `DATA_DIR`, `PERSIST_EVERY_N_GAMES=10`) demonstrating how bots can archive game-end payloads and `GameReadTracker` summaries for offline analysis or training.
+  - Added [docs/what-can-i-do-with-an-egn.md](docs/what-can-i-do-with-an-egn.md) and linked it from the root `README.md`.
+
 ## [1.6.9] - 2026-11-29
 ### Added & Improved
 - **Zero-Dependency Python Utilities (`python/`)**:

@@ -22,18 +22,25 @@ from euchre_game_notation import (  # noqa: E402
     add_scores_to_emn,
     binary_to_egn,
     binary_to_emn,
+    calculate_deal_score_change,
     calculate_emn_scores,
     calculate_final_score,
     combine_egn_to_emn,
     compile_deal_steps,
+    determine_lead_seat,
+    determine_maker,
+    determine_trump,
     detect_binary_format_from_data,
     detect_emn_binary_format_from_data,
     egn_to_binary,
     emn_to_binary,
     extract_all_egns_from_emn,
+    get_card_value,
+    get_winner_index,
     hash_baseline_egn,
     hash_full_egn,
     infer_player_cards,
+    is_game_complete,
     pack_deal,
     unpack_deal,
     unpack_egn_file,
@@ -148,6 +155,196 @@ class TestBitpackerAndRules(unittest.TestCase):
         codes = {v["code"] for v in res["violations"]}
         self.assertFalse(res["isValid"])
         self.assertIn("DUPLICATE_CARD_PLAYED", codes)
+
+    def test_extended_alternate_rules_and_binary_roundtrip(self) -> None:
+        # 1. Low No Trump ('l') ranking and validation
+        self.assertGreater(get_card_value("9h", "h", "l"), get_card_value("Ah", "h", "l"))
+        self.assertEqual(get_card_value("9s", "h", "l"), 0)
+        self.assertEqual(get_winner_index(["Ah", "Kh", "9h", "9s"], "l"), 2)
+
+        low_nt_deal = {
+            "dealNumber": 0,
+            "initialState": {"dealer": 0, "upCard": "9s"},
+            "phases": [
+                {"phaseNumber": 0, "type": "EUCHRE_BIDDING", "calls": ["p", "p", "p", "p", "l"], "isAlone": False},
+                {
+                    "phaseNumber": 1,
+                    "type": "TRICK_PLAY",
+                    "tricks": [
+                        ["9h", "Ah", "Kh", "Qh"],
+                        ["9d", "Ad", "Kd", "Qd"],
+                        ["9c", "Ac", "Kc", "Qc"],
+                        ["Th", "Jh", "Ts", "Js"],
+                        ["Td", "Jd", "Tc", "Jc"],
+                    ],
+                },
+            ],
+        }
+        self.assertEqual(determine_trump(low_nt_deal), "l")
+        self.assertTrue(validate_deal_gameplay(low_nt_deal, {"ruleset": {"allow_low_no_trump": True}})["isValid"])
+        self.assertFalse(validate_deal_gameplay(low_nt_deal, {"ruleset": {"allow_low_no_trump": False}})["isValid"])
+        self.assertEqual(
+            calculate_deal_score_change(low_nt_deal, {"ruleset": {"allow_low_no_trump": True}}),
+            (0, 2),
+        )
+
+        # 2. loner_requires_all_tricks & maker_must_take_one_more
+        loner_4_of_5 = {
+            "dealNumber": 0,
+            "initialState": {"dealer": 0, "upCard": "9s"},
+            "phases": [
+                {"phaseNumber": 0, "type": "EUCHRE_BIDDING", "calls": ["Order"], "isAlone": True},
+                {
+                    "phaseNumber": 1,
+                    "type": "TRICK_PLAY",
+                    "tricks": [
+                        ["Js", "9s", "Ts"],
+                        ["Jc", "Qc", "Kc"],
+                        ["As", "Qd", "Kd"],
+                        ["Ks", "Qh", "Kh"],
+                        ["9h", "Ah", "Th"],
+                    ],
+                },
+            ],
+        }
+        self.assertEqual(
+            calculate_deal_score_change(loner_4_of_5, {"ruleset": {"loner_requires_all_tricks": True}}),
+            (2, 0),
+        )
+        self.assertEqual(
+            calculate_deal_score_change(loner_4_of_5, {"ruleset": {"maker_must_take_one_more": True}}),
+            (0, 1),
+        )
+
+        # 3. super_euchre takes precedence on 5-trick defensive sweep
+        def_sweep_loner = {
+            "dealNumber": 0,
+            "initialState": {"dealer": 0, "upCard": "9s"},
+            "phases": [
+                {"phaseNumber": 0, "type": "EUCHRE_BIDDING", "calls": ["Order"], "isAlone": True},
+                {
+                    "phaseNumber": 1,
+                    "type": "TRICK_PLAY",
+                    "tricks": [
+                        ["9h", "Ah", "Kh"],
+                        ["Js", "9s", "Ts"],
+                        ["Jc", "Qc", "Kc"],
+                        ["As", "Qd", "Kd"],
+                        ["Ks", "Qh", "Ad"],
+                    ],
+                },
+            ],
+        }
+        self.assertEqual(
+            calculate_deal_score_change(
+                def_sweep_loner,
+                {"ruleset": {"super_euchre": True, "loner_march_score": 4, "loner_euchred_score": 2}},
+            ),
+            (4, 0),
+        )
+
+        # 4. dealer_bids_first shifts bidding only; Trick 1 still leads from seat 1
+        dealer_first_deal = {
+            "dealNumber": 0,
+            "initialState": {"dealer": 0, "upCard": "9s"},
+            "phases": [{"phaseNumber": 0, "type": "EUCHRE_BIDDING", "calls": ["Order"], "isAlone": False}],
+        }
+        self.assertEqual(determine_maker(dealer_first_deal, {"dealer_bids_first": True}), 0)
+        self.assertEqual(determine_lead_seat(dealer_first_deal, "LEFT_OF_DEALER", {"dealer_bids_first": True}), 1)
+
+        # 5. win_by_two
+        self.assertFalse(is_game_complete([10, 9], 8, {"winning_score": 10, "win_by_two": True}))
+        self.assertTrue(is_game_complete([11, 9], 9, {"winning_score": 10, "win_by_two": True}))
+        self.assertTrue(is_game_complete([10, 9], 8, {"num_deals": 8, "win_by_two": True}))
+
+        # 6. Binary .egnb expanded roundtrip of all 6 new boolean ruleset flags
+        egn = {
+            "fileType": "Euchre Game Notation",
+            "version": "1.6",
+            "metadata": {
+                "players": ["N", "E", "S", "W"],
+                "initialScore": [0, 0],
+                "ruleset": {
+                    "winning_score": 10,
+                    "loner_requires_all_tricks": True,
+                    "super_euchre": True,
+                    "allow_low_no_trump": True,
+                    "win_by_two": True,
+                    "maker_must_take_one_more": True,
+                    "dealer_bids_first": True,
+                },
+            },
+            "deals": [low_nt_deal],
+        }
+        decoded = binary_to_egn(egn_to_binary(egn, condensed=False))
+        rs = decoded["metadata"]["ruleset"]
+        for key in (
+            "loner_requires_all_tricks",
+            "super_euchre",
+            "allow_low_no_trump",
+            "win_by_two",
+            "maker_must_take_one_more",
+            "dealer_bids_first",
+        ):
+            self.assertTrue(rs.get(key), f"Expected {key}=True after .egnb roundtrip")
+
+    def test_benny_upcard_suit_and_valuation(self) -> None:
+        # Valuation: suited trump (101), No Trump 'n' solo trump (101), Low No Trump 'l' worthless (0)
+        self.assertEqual(get_card_value("B", "h", "h"), 101)
+        self.assertEqual(get_winner_index(["Jh", "Jd", "Ah", "B"], "h"), 3)
+        self.assertEqual(get_card_value("B", "h", "n"), 101)
+        self.assertEqual(get_winner_index(["Ah", "Kh", "B", "Qh"], "n"), 2)
+        self.assertEqual(get_card_value("B", "h", "l"), 0)
+        self.assertEqual(get_winner_index(["B", "Ah", "9h", "Kh"], "l"), 2)
+
+        # Upcard "Bh" normalizes to physical "B" in dealer hand & validation
+        benny_deal = {
+            "dealNumber": 0,
+            "initialState": {
+                "dealer": 0,
+                "upCard": "Bh",
+                "playerCards": [
+                    ["9c", "Tc", "Qc", "Kc", "Ac"],
+                    ["Jh", "Jd", "Ah", "Kh", "Qh"],
+                    ["9s", "Ts", "Js", "Qs", "Ks"],
+                    ["9d", "Td", "Qd", "Kd", "Ad"],
+                ],
+            },
+            "phases": [
+                {"phaseNumber": 0, "type": "EUCHRE_BIDDING", "calls": ["Order"], "isAlone": False, "discard": "9c"},
+                {
+                    "phaseNumber": 1,
+                    "type": "TRICK_PLAY",
+                    "tricks": [
+                        ["Jh", "9s", "9d", "B"],
+                        ["Tc", "Ah", "Ts", "Td"],
+                        ["Jd", "Js", "Qd", "Qc"],
+                        ["Kh", "Qs", "Kd", "Kc"],
+                        ["Qh", "Ks", "Ad", "Ac"],
+                    ],
+                },
+            ],
+        }
+        self.assertTrue(validate_egn({
+            "fileType": "Euchre Game Notation",
+            "version": "1.7",
+            "metadata": {"players": ["N", "E", "S", "W"], "initialScore": [0, 0], "ruleset": {"joker": True}},
+            "deals": [benny_deal],
+        })["isValid"])
+        self.assertEqual(determine_trump(benny_deal), "h")
+        self.assertTrue(validate_deal_gameplay(benny_deal, {"ruleset": {"joker": True}})["isValid"])
+        self.assertFalse(validate_deal_gameplay(benny_deal, {"ruleset": {"joker": False}})["isValid"])
+        self.assertEqual(calculate_deal_score_change(benny_deal, {"ruleset": {"joker": True}}), (0, 1))
+
+        # Upcard "B" always means Spades -> Round 2 calling "s" is illegal
+        turned_down_spades = {
+            "dealNumber": 0,
+            "initialState": {"dealer": 0, "upCard": "B"},
+            "phases": [{"phaseNumber": 0, "type": "EUCHRE_BIDDING", "calls": ["p", "p", "p", "p", "s"]}],
+        }
+        res_s = validate_deal_gameplay(turned_down_spades, {"ruleset": {"joker": True}}, allow_partial_hands=True)
+        self.assertFalse(res_s["isValid"])
+        self.assertIn("ILLEGAL_BID_SUIT", {v["code"] for v in res_s["violations"]})
 
 
 class TestExamplesAndCrossLanguageParity(unittest.TestCase):

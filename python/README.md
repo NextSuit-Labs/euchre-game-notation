@@ -1,6 +1,6 @@
 # Euchre Game Notation — Python Utilities (`euchre-game-notation`)
 
-Zero-dependency Python (`>= 3.10`) implementation of the **Euchre Game Notation (EGN v1.6)** and **Euchre Match Notation (EMN v1.3)** utilities—designed for ML/RL bot developers, tournament analyzers, and data pipelines.
+Zero-dependency Python (`>= 3.10`) implementation of the **Euchre Game Notation (EGN v1.7)** and **Euchre Match Notation (EMN v1.3)** utilities—designed for ML/RL bot developers, tournament analyzers, and data pipelines.
 
 ## Features
 - **Zero runtime dependencies** (pure Python stdlib — works on Python 3.10–3.14 without `protoc` or C extensions).

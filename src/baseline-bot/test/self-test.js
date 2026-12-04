@@ -9,7 +9,10 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
+const fs = require('fs');
 const http = require('http');
+const os = require('os');
+const path = require('path');
 const zlib = require('zlib');
 
 const { createBotServer, startServer } = require('../server');
@@ -775,11 +778,14 @@ async function run() {
       await mockWs.closeAll();
     }
 
-    // 11. Protocol v1.1: Binary EB v2 (wireVersion=0x02) + Compact JSON `lh` + HTTP POST /v1/game-end
+    // 11. Protocol v1.1: Binary EB v2 (wireVersion=0x02) + Compact JSON `lh` + HTTP POST /v1/game-end + every-10th-game persistence
     const seenV11LastHands = [];
     let seenHttpGameEnd = null;
+    const tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'baseline-bot-data-'));
     const v11Server = createBotServer({
       hmacSecret: TEST_SECRET,
+      dataDir: tempDataDir,
+      persistEveryNGames: 10,
       decideFn: (decisionReq) => {
         seenV11LastHands.push(decisionReq.lastHand);
         return chooseAction(decisionReq);
@@ -924,7 +930,47 @@ async function run() {
       assert.strictEqual(httpGeRes.status, 200);
       assert.strictEqual(JSON.parse(httpGeRes.body.toString('utf8')).ok, true);
       assert.strictEqual(seenHttpGameEnd.gameId, 'g_11223344');
+
+      // 11d. Verify persistence writes on every 10th /v1/game-end (games 1..9 -> 0 files, game 10 -> 1 file)
+      assert.strictEqual(fs.readdirSync(tempDataDir).length, 0);
+      for (let g = 2; g <= 9; g++) {
+        const buf = Buffer.from(JSON.stringify({
+          protocolVersion: '1.1',
+          event: 'GAME_END',
+          gameId: `g_0000000${g}`,
+          seat: 'E',
+          finalScores: { NS: 10, EW: g },
+          winner: 'NS',
+          forfeitedBy: null,
+          handsPlayed: 5,
+          lastHand: null,
+        }), 'utf8');
+        const r = await request(v11Port, 'POST', '/v1/game-end', { 'Content-Type': 'application/json', ...sign(TEST_SECRET, buf) }, buf);
+        assert.strictEqual(r.status, 200);
+      }
+      assert.strictEqual(fs.readdirSync(tempDataDir).length, 0, 'Should not persist before 10th game');
+
+      const tenthBuf = Buffer.from(JSON.stringify({
+        protocolVersion: '1.1',
+        event: 'GAME_END',
+        gameId: 'g_00000010',
+        seat: 'S',
+        finalScores: { NS: 10, EW: 8 },
+        winner: 'NS',
+        forfeitedBy: null,
+        handsPlayed: 7,
+        lastHand: null,
+      }), 'utf8');
+      const tenthRes = await request(v11Port, 'POST', '/v1/game-end', { 'Content-Type': 'application/json', ...sign(TEST_SECRET, tenthBuf) }, tenthBuf);
+      assert.strictEqual(tenthRes.status, 200);
+      const persistedFiles = fs.readdirSync(tempDataDir);
+      assert.strictEqual(persistedFiles.length, 1, 'Expected 1 snapshot file on 10th game');
+      const saved = JSON.parse(fs.readFileSync(path.join(tempDataDir, persistedFiles[0]), 'utf8'));
+      assert.strictEqual(saved.gameNumber, 10);
+      assert.strictEqual(saved.gameId, 'g_00000010');
+      assert.deepStrictEqual(saved.finalScores, { NS: 10, EW: 8 });
     } finally {
+      fs.rmSync(tempDataDir, { recursive: true, force: true });
       await new Promise((resolve) => v11Server.close(resolve));
     }
 

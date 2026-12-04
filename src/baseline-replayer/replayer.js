@@ -69,6 +69,13 @@ function createCardElement(cardStr) {
     span.style.color = "var(--text-gray)";
     span.style.borderColor = "var(--bg-light)";
     span.textContent = "🎴";
+  } else if (cardStr === "B") {
+    span.textContent = "🃏";
+  } else if (/^B[shdc]$/i.test(cardStr)) {
+    const suit = cardStr[1].toLowerCase();
+    const suitSymbols = { 's': '♠', 'h': '♥', 'c': '♣', 'd': '♦' };
+    span.classList.add(`suit-${suit}`);
+    span.textContent = `🃏${suitSymbols[suit] || suit}`;
   } else {
     const rank = cardStr[0];
     const suit = cardStr[1].toLowerCase();
@@ -130,7 +137,7 @@ function renderStep() {
     const dealer = deal ? (deal.initialState.dealer ?? 0) : 0;
     nameEl.textContent = `${players[i]}${dealer === i ? " (D)" : ""}`;
 
-    const makerSeat = deal ? determineMaker(deal) : null;
+    const makerSeat = deal ? determineMaker(deal, dealMeta.ruleset) : null;
     if (step.type === 'PLAY' && makerSeat === i) {
       nameEl.classList.add("maker-highlight");
     } else {
@@ -210,7 +217,25 @@ function renderStep() {
       scoreText = `Team 1: +${t0Change} | Team 2: +${t1Change}`;
 
       const endScore = [startingScore[0] + t0Change, startingScore[1] + t1Change];
-      gameScoreText = `Team 1: ${endScore[0]} | Team 2: ${endScore[1]} (End of Hand)`;
+      const ruleset = dealMeta.ruleset;
+      const dealsPlayedInGame = isEmnMode
+        ? (currentDealIndex - (gameStartIndices[currentGameIndex] || 0) + 1)
+        : (currentDealIndex + 1);
+      const complete = typeof isGameComplete === "function"
+        ? isGameComplete(endScore, dealsPlayedInGame, ruleset)
+        : false;
+      let statusSuffix = "(End of Hand)";
+      if (complete) {
+        statusSuffix = "(Game Over)";
+      } else if (
+        ruleset &&
+        ruleset.win_by_two &&
+        !(ruleset.num_deals > 0) &&
+        Math.max(endScore[0], endScore[1]) >= (ruleset.winning_score ?? 10)
+      ) {
+        statusSuffix = "(Win by 2 - In Progress)";
+      }
+      gameScoreText = `Team 1: ${endScore[0]} | Team 2: ${endScore[1]} ${statusSuffix}`;
     } else {
       scoreText = "In Progress";
     }
@@ -222,6 +247,29 @@ function renderStep() {
   document.getElementById("tricks-won").textContent = tricksText;
   document.getElementById("deal-score").textContent = scoreText;
   document.getElementById("game-score-val").textContent = gameScoreText;
+
+  const activeRulesEl = document.getElementById("active-rules-val");
+  if (activeRulesEl) {
+    activeRulesEl.textContent = formatActiveRules(dealMeta.ruleset);
+  }
+}
+
+function formatActiveRules(ruleset) {
+  if (!ruleset) return "Standard";
+  const badges = [];
+  if (ruleset.loner_requires_all_tricks) badges.push("Loner All Tricks");
+  if (ruleset.super_euchre) badges.push("Super Euchre");
+  if (ruleset.allow_no_trump) badges.push("No Trump");
+  if (ruleset.allow_low_no_trump) badges.push("Low No Trump");
+  if (ruleset.win_by_two) badges.push("Win by 2");
+  if (ruleset.maker_must_take_one_more) badges.push("Maker +1 Trick");
+  if (ruleset.dealer_bids_first) badges.push("Dealer Bids First");
+  if (ruleset.joker) badges.push("Joker (Benny)");
+  if (ruleset.canadian) badges.push("Canadian");
+  if (ruleset.defend_alone) badges.push("Defend Alone");
+  if (ruleset.fast_break) badges.push("Fast Break");
+  if (ruleset.four_trick_tokens) badges.push("4-Trick Tokens");
+  return badges.length > 0 ? badges.join(", ") : "Standard";
 }
 
 function formatCall(call, isAlone) {
@@ -235,6 +283,8 @@ function formatCall(call, isAlone) {
     case "h": return "Hearts" + isAloneSuffix;
     case "c": return "Clubs" + isAloneSuffix;
     case "d": return "Diamonds" + isAloneSuffix;
+    case "n": return "No Trump" + isAloneSuffix;
+    case "l": return "Low No Trump" + isAloneSuffix;
   }
   return call;
 }

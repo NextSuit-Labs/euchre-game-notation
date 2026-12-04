@@ -96,6 +96,9 @@ def _encode_ruleset(ruleset: dict[str, Any]) -> bytes:
         ("std", 1), ("canadian", 4), ("farmers", 6), ("partners_best", 7),
         ("go_under", 8), ("joker", 9), ("allow_no_trump", 10),
         ("fast_break", 11), ("four_trick_tokens", 12), ("defend_alone", 15),
+        ("loner_requires_all_tricks", 18), ("super_euchre", 19),
+        ("allow_low_no_trump", 20), ("win_by_two", 21),
+        ("maker_must_take_one_more", 22), ("dealer_bids_first", 23),
     ]
     int_fields = [
         ("min_rank", 2), ("winning_score", 3), ("loner_march_score", 13),
@@ -120,6 +123,9 @@ def _decode_ruleset(data: bytes) -> dict[str, Any]:
         1: "std", 4: "canadian", 6: "farmers", 7: "partners_best",
         8: "go_under", 9: "joker", 10: "allow_no_trump",
         11: "fast_break", 12: "four_trick_tokens", 15: "defend_alone",
+        18: "loner_requires_all_tricks", 19: "super_euchre",
+        20: "allow_low_no_trump", 21: "win_by_two",
+        22: "maker_must_take_one_more", 23: "dealer_bids_first",
     }
     int_map = {
         2: "min_rank", 3: "winning_score", 13: "loner_march_score",
