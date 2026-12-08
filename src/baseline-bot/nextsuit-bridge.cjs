@@ -469,10 +469,28 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
     });
   }
 
+  const LOCAL_DECIDE_GRACE_MS = 300;
+
+  function buildPrevTimingHeaders(prevTiming) {
+    if (!prevTiming || typeof prevTiming !== 'object') return {};
+    const out = {};
+    if (typeof prevTiming.surplusMs === 'number' && Number.isFinite(prevTiming.surplusMs)) {
+      out['X-Arena-Prev-Surplus-Ms'] = String(Math.round(prevTiming.surplusMs));
+    }
+    if (typeof prevTiming.budgetMs === 'number' && Number.isFinite(prevTiming.budgetMs)) {
+      out['X-Arena-Prev-Budget-Ms'] = String(Math.round(prevTiming.budgetMs));
+    }
+    if (prevTiming.timedOut === true) {
+      out['X-Arena-Prev-Timed-Out'] = '1';
+    }
+    return out;
+  }
+
   return {
     async handleJson(msg) {
       const { op, encoding, payload } = msg;
       const timeoutMs = clampTimeoutMs(msg.timeoutMs, 5000);
+      const prevTimingHeaders = buildPrevTimingHeaders(msg.prevTiming);
       const runIdHeader =
         typeof msg.runId === 'string' && msg.runId.trim()
           ? { 'X-Arena-Run-Id': msg.runId.trim() }
@@ -530,9 +548,10 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
             Accept: 'application/json',
             'X-Arena-Timeout-Ms': String(timeoutMs),
             ...runIdHeader,
+            ...prevTimingHeaders,
           },
           body,
-          timeoutMs,
+          timeoutMs: timeoutMs + LOCAL_DECIDE_GRACE_MS,
         });
         return {
           statusCode: res.statusCode,
@@ -547,6 +566,7 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
           Accept: 'application/json',
           'X-Arena-Timeout-Ms': String(timeoutMs),
           ...runIdHeader,
+          ...prevTimingHeaders,
         };
         if (typeof encoding === 'string' && ALLOWED_JSON_ENCODINGS.has(encoding)) {
           headers['X-Arena-Encoding'] = encoding;
@@ -556,7 +576,7 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
           routePath: '/v1/decide-batch',
           headers,
           body,
-          timeoutMs,
+          timeoutMs: timeoutMs + LOCAL_DECIDE_GRACE_MS,
         });
         return {
           statusCode: res.statusCode,
@@ -567,8 +587,9 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
       return { statusCode: 400, payload: { error: `Unsupported op: ${String(op)}` } };
     },
 
-    async handleBinaryBatch(ebBytes, rawTimeoutMs) {
+    async handleBinaryBatch(ebBytes, rawTimeoutMs, prevTiming) {
       const timeoutMs = clampTimeoutMs(rawTimeoutMs, 8000);
+      const prevTimingHeaders = buildPrevTimingHeaders(prevTiming);
       const res = await requestLocal({
         method: 'POST',
         routePath: '/v1/decide-batch',
@@ -577,9 +598,10 @@ function createLocalHttpForwarder(targetBaseUrl, hmacSecret) {
           Accept: 'application/octet-stream',
           'X-Arena-Encoding': 'binary',
           'X-Arena-Timeout-Ms': String(timeoutMs),
+          ...prevTimingHeaders,
         },
         body: ebBytes,
-        timeoutMs,
+        timeoutMs: timeoutMs + LOCAL_DECIDE_GRACE_MS,
       });
       return {
         statusCode: res.statusCode,
@@ -678,6 +700,8 @@ function startBridge(options) {
   let backoffMs = 1000;
   let requestsHandled = 0;
   let inFlight = 0;
+  let gameEndInFlight = 0;
+  const maxGameEndInFlight = 32;
 
   let initialOpenResolve = null;
   let initialOpenReject = null;
@@ -706,6 +730,7 @@ function startBridge(options) {
       'X-Arena-Timestamp': sig.timestamp,
       'X-Arena-Nonce': nonce,
       'X-Arena-Signature': sig.signature,
+      'X-Arena-Bridge-Version': '2',
     });
     ws = client;
 
@@ -728,7 +753,27 @@ function startBridge(options) {
         if (data.byteLength < 6) return;
         const corrId = data.readUInt32BE(0);
         const timeoutMs = data.readUInt16BE(4);
-        const ebBytes = data.subarray(6);
+        // Auto-detect v2 11-byte header (EB magic 'EB' at offset 11) vs legacy v1 6-byte header
+        let prevTiming = null;
+        let ebBytes;
+        const isV2 =
+          data.byteLength >= 13 &&
+          data[11] === 0x45 &&
+          data[12] === 0x42 &&
+          !(data[6] === 0x45 && data[7] === 0x42);
+        if (isV2) {
+          const flags = data.readUInt8(6);
+          if ((flags & 0x01) !== 0) {
+            prevTiming = {
+              surplusMs: data.readInt16BE(7),
+              budgetMs: data.readUInt16BE(9),
+              timedOut: (flags & 0x02) !== 0,
+            };
+          }
+          ebBytes = data.subarray(11);
+        } else {
+          ebBytes = data.subarray(6);
+        }
         if (inFlight >= maxInFlight) {
           const errBuf = Buffer.from('Bridge concurrency limit exceeded', 'utf8');
           const reply = Buffer.allocUnsafe(6 + errBuf.byteLength);
@@ -740,7 +785,7 @@ function startBridge(options) {
         }
         inFlight++;
         try {
-          const res = await forwarder.handleBinaryBatch(ebBytes, timeoutMs);
+          const res = await forwarder.handleBinaryBatch(ebBytes, timeoutMs, prevTiming);
           requestsHandled++;
           const reply = Buffer.allocUnsafe(6 + res.body.byteLength);
           reply.writeUInt32BE(corrId, 0);
@@ -768,19 +813,35 @@ function startBridge(options) {
       }
       if (!msg || typeof msg.corrId !== 'number') return;
 
-      if (inFlight >= maxInFlight) {
-        client.sendText(
-          JSON.stringify({
-            corrId: msg.corrId,
-            ok: false,
-            statusCode: 503,
-            error: 'Bridge concurrency limit exceeded',
-          })
-        );
-        return;
+      const isGameEnd = msg.op === 'game_end';
+      if (isGameEnd) {
+        if (gameEndInFlight >= maxGameEndInFlight) {
+          client.sendText(
+            JSON.stringify({
+              corrId: msg.corrId,
+              ok: false,
+              statusCode: 503,
+              error: 'Bridge game_end concurrency limit exceeded',
+            })
+          );
+          return;
+        }
+        gameEndInFlight++;
+      } else {
+        if (inFlight >= maxInFlight) {
+          client.sendText(
+            JSON.stringify({
+              corrId: msg.corrId,
+              ok: false,
+              statusCode: 503,
+              error: 'Bridge concurrency limit exceeded',
+            })
+          );
+          return;
+        }
+        inFlight++;
       }
 
-      inFlight++;
       try {
         const res = await forwarder.handleJson(msg);
         requestsHandled++;
@@ -802,7 +863,11 @@ function startBridge(options) {
           })
         );
       } finally {
-        inFlight--;
+        if (isGameEnd) {
+          gameEndInFlight--;
+        } else {
+          inFlight--;
+        }
       }
     });
 

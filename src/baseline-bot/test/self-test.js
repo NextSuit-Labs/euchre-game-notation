@@ -170,7 +170,7 @@ function createMockArenaWsServer(expectedSecret, expectedBotId) {
     },
     closeAll() {
       for (const s of sockets) {
-        try { s.destroy(); } catch {}
+        try { s.destroy(); } catch { }
       }
       return new Promise((resolve) => wsServer.close(resolve));
     },
@@ -753,6 +753,7 @@ async function run() {
 
       // 10b. Start baseline-bot in single-command tunnel mode
       let lastTunnelTimeoutMs;
+      let lastTunnelPrevTiming;
       const tunnelServer = startServer({
         tunnel: true,
         botId: 'bot_selftest',
@@ -761,6 +762,7 @@ async function run() {
         quiet: true,
         decideFn: (decisionReq, context) => {
           lastTunnelTimeoutMs = context && context.arenaTimeoutMs;
+          lastTunnelPrevTiming = context && context.prevTiming;
           return chooseAction(decisionReq);
         },
       });
@@ -779,10 +781,16 @@ async function run() {
         assert.strictEqual(healthReply.statusCode, 200);
         assert.strictEqual(healthReply.payload.status, 'ok');
 
-        // Decide over WSS JSON frame (verifies action + X-Arena-Timeout-Ms forwarding)
+        // Decide over WSS JSON frame (verifies action + X-Arena-Timeout-Ms + prevTiming forwarding)
         const decideFrame = await mockWs.sendAndWait(
           0x1,
-          JSON.stringify({ corrId: 2, op: 'decide', timeoutMs: 1000, payload: sampleReq })
+          JSON.stringify({
+            corrId: 2,
+            op: 'decide',
+            timeoutMs: 1000,
+            prevTiming: { surplusMs: 880, budgetMs: 1000, timedOut: false },
+            payload: sampleReq,
+          })
         );
         assert.strictEqual(decideFrame.isBinary, false);
         const decideReply = JSON.parse(decideFrame.payload.toString('utf8'));
@@ -791,8 +799,9 @@ async function run() {
         assert.strictEqual(decideReply.statusCode, 200);
         assert.strictEqual(decideReply.payload.action.type, 'ORDER_UP');
         assert.strictEqual(lastTunnelTimeoutMs, 1000);
+        assert.deepStrictEqual(lastTunnelPrevTiming, { surplusMs: 880, budgetMs: 1000, timedOut: false });
 
-        // Binary EB -> ER batch over WSS Binary frame
+        // Binary EB -> ER batch over WSS Binary frame (legacy v1 6-byte header)
         const wsBinReq = Buffer.allocUnsafe(6 + binReq.byteLength);
         wsBinReq.writeUInt32BE(3, 0);    // corrId = 3
         wsBinReq.writeUInt16BE(1300, 4); // timeoutMs = 1300
@@ -807,6 +816,23 @@ async function run() {
         assert.strictEqual(erPayload[1], 0x52); // 'R'
         assert.strictEqual(erPayload.readUInt16BE(4), 2);
         assert.strictEqual(lastTunnelTimeoutMs, 1300);
+        assert.strictEqual(lastTunnelPrevTiming, null);
+
+        // Binary EB -> ER batch over WSS Binary frame (v2 11-byte header with negative surplus + timedOut)
+        const wsBinV2Req = Buffer.allocUnsafe(11 + binReq.byteLength);
+        wsBinV2Req.writeUInt32BE(5, 0);    // corrId = 5
+        wsBinV2Req.writeUInt16BE(1500, 4); // timeoutMs = 1500
+        wsBinV2Req.writeUInt8(0x03, 6);    // flags: bit0=hasPrevTiming, bit1=prevTimedOut
+        wsBinV2Req.writeInt16BE(-25, 7);   // prevSurplusMs = -25
+        wsBinV2Req.writeUInt16BE(1025, 9); // prevBudgetMs = 1025
+        binReq.copy(wsBinV2Req, 11);
+
+        const binV2Frame = await mockWs.sendAndWait(0x2, wsBinV2Req);
+        assert.strictEqual(binV2Frame.isBinary, true);
+        assert.strictEqual(binV2Frame.payload.readUInt32BE(0), 5);
+        assert.strictEqual(binV2Frame.payload.readUInt16BE(4), 200);
+        assert.strictEqual(lastTunnelTimeoutMs, 1500);
+        assert.deepStrictEqual(lastTunnelPrevTiming, { surplusMs: -25, budgetMs: 1025, timedOut: true });
 
         // Protocol v1.1: game_end over WSS JSON frame
         const gameEndEvent = {
@@ -1060,7 +1086,55 @@ async function run() {
       await new Promise((resolve) => v11Server.close(resolve));
     }
 
-    console.log('[PASS] All self-tests passed (health v1.1, BASE_PATH, HMAC, gzip, tournament-start, binary EB v1/v2 -> ER v1, compact-json + lh, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling, HTTP & WSS game-end, WSS Client Tunnel).');
+    // 12. Periodic timing comparison logger compares (sent - recv) vs (X-Arena-Prev-Budget-Ms - X-Arena-Prev-Surplus-Ms)
+    const gapLogs = [];
+    const gapServer = createBotServer({
+      hmacSecret: TEST_SECRET,
+      gapLogIntervalMs: 80,
+      logger: (line) => gapLogs.push(line),
+    });
+    await new Promise((resolve) => gapServer.listen(0, '127.0.0.1', resolve));
+    const gapPort = gapServer.address().port;
+    try {
+      const decBody = Buffer.from(JSON.stringify({ ...sampleReq, requestId: 'gap-1' }), 'utf8');
+      const r1 = await request(
+        gapPort,
+        'POST',
+        '/v1/decide',
+        { 'Content-Type': 'application/json', 'X-Arena-Run-Id': 'run_gap_test', ...sign(TEST_SECRET, decBody) },
+        decBody
+      );
+      assert.strictEqual(r1.status, 200);
+      const r2 = await request(
+        gapPort,
+        'POST',
+        '/v1/decide',
+        {
+          'Content-Type': 'application/json',
+          'X-Arena-Run-Id': 'run_gap_test',
+          'X-Arena-Prev-Budget-Ms': '1000',
+          'X-Arena-Prev-Surplus-Ms': '960',
+          ...sign(TEST_SECRET, decBody),
+        },
+        decBody
+      );
+      assert.strictEqual(r2.status, 200);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      assert.ok(gapLogs.length >= 1, `Expected at least 1 timing compare log, got ${gapLogs.length}`);
+      assert.ok(
+        gapLogs[0].includes('Timing compare') &&
+          gapLogs[0].includes('run=run_gap_test') &&
+          gapLogs[0].includes('recv=') &&
+          gapLogs[0].includes('sent=') &&
+          gapLogs[0].includes('arena(budget-surplus)=40.0ms') &&
+          gapLogs[0].includes('diff='),
+        `Unexpected timing compare log format: ${gapLogs[0]}`
+      );
+    } finally {
+      await new Promise((resolve) => gapServer.close(resolve));
+    }
+
+    console.log('[PASS] All self-tests passed (health v1.1, BASE_PATH, HMAC, gzip, tournament-start, binary EB v1/v2 -> ER v1, compact-json + lh, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling, HTTP & WSS game-end, WSS Client Tunnel, timing compare log).');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

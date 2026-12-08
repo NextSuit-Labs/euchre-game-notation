@@ -10,6 +10,20 @@ Tags:
 
 ---
 
+## 2026-12-07 — Previous-Dispatch Surplus Time Feedback, Bridge v2 & Batch Violation Fairness
+
+### `[Protocol]` Previous-Dispatch Timing Feedback (`X-Arena-Prev-*` / `prevTiming`) — *Additive, 100% Backwards-Compatible (v1.0 & v1.1)*
+> **Action required for existing bots:** **None.** Existing v1.0/v1.1 bots and legacy v1 `nextsuit-bridge.cjs` installs continue working without changes.
+
+- **HTTP Headers (`X-Arena-Prev-*`):** Starting on the 2nd `/v1/decide` or `/v1/decide-batch` dispatch of a run (across JSON, Compact JSON, and Binary), the Arena sends `X-Arena-Prev-Surplus-Ms` (`prevBudgetMs - prevElapsedMs`; negative if the previous reply exceeded the advertised budget), `X-Arena-Prev-Budget-Ms`, and `X-Arena-Prev-Timed-Out: 1` (after a timeout). Anytime/MCTS bots can use this to measure real RTT overhead and tune thinking time dynamically.
+- **WebSocket Envelopes & `nextsuit-bridge.cjs` v2:** JSON/compact-JSON WS frames include `prevTiming`, and `nextsuit-bridge.cjs` v2 negotiates `X-Arena-Bridge-Version: 2` to carry `prevTiming` on binary `EB` frames (11-byte header) and forward `X-Arena-Prev-*` headers to local HTTP bots. `nextsuit-bridge.cjs` v2 also pads its local HTTP socket timeout (`+300 ms`) so it never aborts replies inside the Arena's grace window, and isolates `game_end` concurrency from `decide` / `decide_batch`.
+- **Smart HTTP Gzip Gating:** Outbound HTTP requests skip gzip below `1,400 B` (1 TCP segment) and `2,048 B` for binary `EB` batches, or when net savings are `< 64 B`.
+
+### `[Rules]` Single Violation Per Failed Batch
+- A failed `/v1/decide-batch` dispatch (timeout, transport error, or omitted responses) now counts as **1 violation** in run/global telemetry and `run_violations` (with `batchSize` recorded) rather than multiplying by `batchSize`, while still applying deterministic fallback moves and per-game forfeit tracking on every affected table.
+
+---
+
 ## 2026-12-04 — Run Correlation (`X-Arena-Run-Id`), `TOURNAMENT_START` Metadata & Fair-Play Hardening
 
 ### `[Protocol]` Run Correlation & Pre-Flight Rules Metadata — *Additive, 100% Backwards-Compatible (v1.0 & v1.1)*

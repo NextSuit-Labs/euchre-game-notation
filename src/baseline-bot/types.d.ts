@@ -204,6 +204,15 @@ export interface ActiveTournamentRun {
   expiresAt: string | null;
 }
 
+export interface PrevDispatchTiming {
+  /** Signed surplus in ms (`budgetMs - elapsedMs`). Negative if the previous reply ran over the advertised budget. */
+  surplusMs: number;
+  /** Advertised deadline in ms of the previous dispatch. */
+  budgetMs: number;
+  /** True if the previous dispatch timed out on the Arena server. */
+  timedOut: boolean;
+}
+
 export interface DecideContext {
   /**
    * Whole-request hard deadline in milliseconds parsed from the `X-Arena-Timeout-Ms` header
@@ -216,6 +225,11 @@ export interface DecideContext {
    * `/v1/tournament-start` session when the header is omitted).
    */
   runId?: string;
+  /**
+   * Server-observed timing feedback from the previous `/v1/decide` or `/v1/decide-batch`
+   * dispatch in the current run (`X-Arena-Prev-*` headers), or `null` on the first dispatch.
+   */
+  prevTiming?: PrevDispatchTiming | null;
   /**
    * Matching tournament metadata from `POST /v1/tournament-start` (including `format`,
    * `division`, and `rules`), or `null` if no handshake was received for this `runId`.
@@ -261,6 +275,10 @@ export interface BotServerOptions {
   wsUrl?: string;
   /** Suppress startup/bridge console logs. */
   quiet?: boolean;
+  /** Interval in ms for logging inter-call turnaround gaps during matches (default `5000`). */
+  gapLogIntervalMs?: number;
+  /** Optional custom log sink for periodic inter-call turnaround logs (defaults to `console.log`). */
+  logger?: (message: string) => void;
   /** Protocol version to advertise in `/v1/health` (defaults to `'1.1'`). */
   protocolVersion?: '1.0' | '1.1';
   /** Advertise Protocol v1.1 `lastHandSummary` capability (default `true` when `protocolVersion === '1.1'`). */

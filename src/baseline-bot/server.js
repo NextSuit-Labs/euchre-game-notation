@@ -29,6 +29,7 @@ const {
   isBinaryBatchRequest,
 } = require('./lib/codec');
 const { chooseAction, defaultReadTracker } = require('./lib/strategy');
+const { createExampleMonitor } = require('./lib/monitor');
 
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024; // 2 MB wire cap
 const MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024; // 4 MB gzip-bomb cap
@@ -221,56 +222,18 @@ function createBotServer(options = {}) {
     : (event) => defaultReadTracker.observeGameEnd(event);
   const protocolVersion = options.protocolVersion || PROTOCOL_VERSION;
 
-  // Example Protocol v1.1 `/v1/game-end` usage: persist every Nth completed game
-  // (default: every 10th game) to `data/` as a JSON snapshot combining the game-end
-  // callback payload with the tracked per-game read state. Bot developers can adapt
-  // this pattern for offline replay analysis, telemetry, or RL/ML training pipelines,
-  // or disable it by setting `PERSIST_EVERY_N_GAMES=0` (or `persistEveryNGames: 0`).
-  const dataDir = options.dataDir !== undefined
-    ? options.dataDir
-    : (process.env.DATA_DIR || path.join(__dirname, 'data'));
-  const rawPersistN = options.persistEveryNGames !== undefined
-    ? Number(options.persistEveryNGames)
-    : (process.env.PERSIST_EVERY_N_GAMES !== undefined ? Number(process.env.PERSIST_EVERY_N_GAMES) : 10);
-  const persistEveryNGames = Number.isFinite(rawPersistN) && rawPersistN >= 0 ? Math.floor(rawPersistN) : 10;
-  let gamesCompleted = 0;
-
-  /**
-   * Example helper showing how to consume `/v1/game-end` callback data by writing
-   * every Nth game's final summary and `GameReadTracker` state to `data/`.
-   */
-  function persistGameSnapshot(event, gameCount, context) {
-    if (!dataDir || persistEveryNGames <= 0 || gameCount % persistEveryNGames !== 0) {
-      return null;
-    }
-    try {
-      fs.mkdirSync(dataDir, { recursive: true });
-      const safeGameId = String((event && event.gameId) || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
-      const fileName = `game-${String(gameCount).padStart(5, '0')}-${safeGameId}.json`;
-      const filePath = path.join(dataDir, fileName);
-      const tracked = event && event.gameId ? defaultReadTracker.getGameState(event.gameId) : null;
-      const snapshot = {
-        recordedAt: new Date().toISOString(),
-        gameNumber: gameCount,
-        runId: (context && context.runId) || null,
-        runFormat: (context && context.run && context.run.format) || null,
-        runDivision: (context && context.run && context.run.division) || null,
-        gameId: event && event.gameId ? event.gameId : null,
-        seat: event && event.seat ? event.seat : null,
-        finalScores: event && event.finalScores ? event.finalScores : null,
-        winner: event && event.winner ? event.winner : null,
-        forfeitedBy: event && event.forfeitedBy !== undefined ? event.forfeitedBy : null,
-        handsPlayed: event && event.handsPlayed !== undefined ? event.handsPlayed : null,
-        lastHand: event && event.lastHand !== undefined ? event.lastHand : null,
-        reads: tracked ? { seats: tracked.seats } : null,
-      };
-      fs.writeFileSync(filePath, JSON.stringify(snapshot, null, 2) + '\n', 'utf8');
-      return filePath;
-    } catch (err) {
-      console.warn(`[Euchre Bot Server] Failed to persist game #${gameCount} snapshot:`, err && err.message ? err.message : err);
-      return null;
-    }
-  }
+  // Optional example monitor (see `lib/monitor.js`):
+  //   - Logs a 5s timing comparison during matches (`sent - recv` vs `budget - surplus`).
+  //   - Persists every 10th `/v1/game-end` callback to `data/` as a JSON snapshot.
+  // Safe to remove or replace with your own telemetry / training pipeline.
+  const monitor = createExampleMonitor({
+    enabled: !options.quiet,
+    intervalMs: options.gapLogIntervalMs,
+    logger: options.logger,
+    dataDir: options.dataDir,
+    persistEveryNGames: options.persistEveryNGames,
+    getGameState: (gameId) => defaultReadTracker.getGameState(gameId),
+  });
 
   function resolveRunForRequest(req) {
     const rawRunId = req && req.headers ? req.headers['x-arena-run-id'] : undefined;
@@ -282,24 +245,44 @@ function createBotServer(options = {}) {
     return { runId: fallback ? fallback.runId : undefined, run: fallback };
   }
 
+  function parsePrevTimingHeaders(headers) {
+    if (!headers) return null;
+    const surplusRaw = headers['x-arena-prev-surplus-ms'];
+    const budgetRaw = headers['x-arena-prev-budget-ms'];
+    if (surplusRaw === undefined && budgetRaw === undefined) {
+      return null;
+    }
+    const surplusMs = Number(surplusRaw);
+    const budgetMs = Number(budgetRaw);
+    if (!Number.isFinite(surplusMs) || !Number.isFinite(budgetMs)) {
+      return null;
+    }
+    return {
+      surplusMs,
+      budgetMs,
+      timedOut: String(headers['x-arena-prev-timed-out'] || '') === '1',
+    };
+  }
+
   function buildDecideContext(req) {
     const raw = Number(req.headers['x-arena-timeout-ms']);
     const { runId, run } = resolveRunForRequest(req);
     return {
       arenaTimeoutMs: Number.isFinite(raw) && raw > 0 ? raw : undefined,
       runId,
+      prevTiming: parsePrevTimingHeaders(req.headers),
       run: run
         ? {
-            runId: run.runId,
-            runName: run.runName,
-            format: run.format,
-            division: run.division,
-            rules: run.rules,
-            totalGamesForBot: run.totalGamesForBot,
-            expectedMaxDecisions: run.expectedMaxDecisions,
-            decisionsServed: run.decisionsServed,
-            expiresAt: run.expiresAt,
-          }
+          runId: run.runId,
+          runName: run.runName,
+          format: run.format,
+          division: run.division,
+          rules: run.rules,
+          totalGamesForBot: run.totalGamesForBot,
+          expectedMaxDecisions: run.expectedMaxDecisions,
+          decisionsServed: run.decisionsServed,
+          expiresAt: run.expiresAt,
+        }
         : null,
     };
   }
@@ -435,6 +418,9 @@ function createBotServer(options = {}) {
           route === '/v1/tournament-start' ||
           route === '/v1/game-end')
       ) {
+        const isDecideRoute = route === '/v1/decide' || route === '/v1/decide-batch';
+        const requestRecvEpochMs = isDecideRoute ? Date.now() : 0;
+        const requestRecvPerfMs = isDecideRoute ? performance.now() : 0;
         const rawBody = await readRawBody(req);
 
         if (!allowUnauthenticated) {
@@ -458,8 +444,14 @@ function createBotServer(options = {}) {
 
         const decodedBody = decompressIfNeeded(rawBody, req.headers['content-encoding']);
 
+        if (isDecideRoute) {
+          monitor.observeArrival(req.headers);
+          monitor.trackResponse(res, requestRecvEpochMs, requestRecvPerfMs);
+        }
+
         // 1. Optional pre-flight tournament budget & rules metadata handshake
         if (route === '/v1/tournament-start') {
+          monitor.reset();
           const payload = JSON.parse(decodedBody.toString('utf8'));
           const expiresAtMs = payload.expiresAt ? Date.parse(payload.expiresAt) : 0;
           const runId = String(payload.runId || req.headers['x-arena-run-id'] || `run_${Date.now()}`);
@@ -498,8 +490,7 @@ function createBotServer(options = {}) {
           const context = buildDecideContext(req);
           const eventPayload = JSON.parse(decodedBody.toString('utf8'));
           await runHandler(() => onGameEnd(eventPayload, context));
-          gamesCompleted += 1;
-          persistGameSnapshot(eventPayload, gamesCompleted, context);
+          monitor.recordGameEnd(eventPayload, context);
           return sendJson(req, res, 200, { ok: true });
         }
 
@@ -637,6 +628,10 @@ function createBotServer(options = {}) {
   // Keep-Alive tuning so pooled tournament HTTP clients stay fast & healthy
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
+
+  server.on('close', () => {
+    monitor.stop();
+  });
 
   return server;
 }

@@ -33,7 +33,7 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.7.0`
+- **Current npm package:** `1.7.2`
 - **Schema family:** `1.7` (EGN) / `1.3` (EMN)
 - **Highlights:** Added **EGN Schema v1.7** with 6 new alternate ruleset flags (`loner_requires_all_tricks`, `super_euchre`, `allow_low_no_trump`, `win_by_two`, `maker_must_take_one_more`, `dealer_bids_first`) and the `"l"` (Low No Trump) bidding call across JSON Schema, Protobuf, TypeScript & Python engines (including `isGameComplete` / `is_game_complete`), and the Baseline Replayer; added [What Can I Do With an EGN?](docs/what-can-i-do-with-an-egn.md).
 

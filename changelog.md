@@ -4,6 +4,13 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.2] - 2026-12-07
+### Added & Improved
+- **Bot Arena Previous-Dispatch Timing Feedback (`X-Arena-Prev-*` / `prevTiming`)**:
+  - Updated [schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md](schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md) and [docs/bot-arena/CHANGELOG.md](docs/bot-arena/CHANGELOG.md) for additive previous-dispatch timing feedback: `X-Arena-Prev-Surplus-Ms`, `X-Arena-Prev-Budget-Ms`, and `X-Arena-Prev-Timed-Out: 1` (HTTP headers & WS JSON `prevTiming: { surplusMs, budgetMs, timedOut }`).
+  - Upgraded `src/baseline-bot/nextsuit-bridge.cjs` to Bridge v2 (`X-Arena-Bridge-Version: 2`): decodes the 11-byte binary WS v2 header (`flags`, `prevSurplusMs`, `prevBudgetMs`) with automatic v1 6-byte fallback, forwards `X-Arena-Prev-*` headers to local HTTP bots, pads local HTTP decide socket timeouts by `+300 ms`, and isolates `game_end` concurrency from `decide` / `decide_batch`.
+  - Updated `src/baseline-bot/server.js`, `types.d.ts`, `README.md`, and `test/self-test.js`: exposes `context.prevTiming` (`PrevDispatchTiming`) on `/v1/decide` and `/v1/decide-batch`, adds a 5-second match timing comparison log comparing local `(sent - recv)` against `(X-Arena-Prev-Budget-Ms - X-Arena-Prev-Surplus-Ms)` to surface external RTT/bridge latency, and verifies JSON WS `prevTiming` + 11-byte binary v2 WS roundtrips.
+
 ## [1.7.1] - 2026-12-04
 ### Added & Improved
 - Added X-Arena-Run-Id to /decide calls in Bot Arena:

@@ -22,6 +22,7 @@ Every `POST` request is signed with your bot's `ARENA_HMAC_SECRET`:
   *(Note: compute over the exact raw wire bytes **before** gunzip decompression!)*
 - **`X-Arena-Timeout-Ms`**: Hard deadline in milliseconds for `/v1/decide`, `/v1/decide-batch`, and `/v1/game-end`.
 - **`X-Arena-Run-Id`** *(optional)*: Active tournament run ID (`run_...`), sent on `/v1/tournament-start`, `/v1/decide`, `/v1/decide-batch` (across JSON, Compact JSON, and Binary), and `/v1/game-end` during tournament runs so bots can correlate decisions back to `TOURNAMENT_START` (including across concurrent runs/divisions). Omitted on standalone compliance probes.
+- **`X-Arena-Prev-Surplus-Ms` / `X-Arena-Prev-Budget-Ms` / `X-Arena-Prev-Timed-Out`** *(optional)*: Sent starting on the 2nd `/v1/decide` or `/v1/decide-batch` dispatch of a run (across all encodings) to report server-observed timing from the previous dispatch. `X-Arena-Prev-Surplus-Ms = prevBudgetMs - prevElapsedMs` (signed integer; negative when the previous reply exceeded the advertised budget, and `X-Arena-Prev-Timed-Out: 1` is included if the previous dispatch timed out). Bots can use this to measure real RTT overhead and dynamically tune their search budget.
 
 ### 1.2 WebSocket (`connectionMode: "client_ws"`)
 Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via `nextsuit-bridge.cjs`).
@@ -44,7 +45,7 @@ Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via
     "payload": { ... }
   }
   ```
-  *(Optional `runId` is included on `tournament_start`, `decide`, `decide_batch`, and `game_end` during tournament runs and forwarded by `nextsuit-bridge.cjs` as `X-Arena-Run-Id`. Binary `decide_batch` frames remain unchanged.)*
+  *(Optional `runId` and `prevTiming: { surplusMs, budgetMs, timedOut }` are included on `decide` / `decide_batch` JSON envelopes during tournament runs and forwarded by `nextsuit-bridge.cjs` as `X-Arena-Run-Id` and `X-Arena-Prev-*` headers.)*
 - **JSON Text Frame (Bot → Arena):**
   ```json
   {
@@ -56,7 +57,8 @@ Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via
   ```
   *(Optional `ok?: boolean` and `error?: string` fields are accepted; if `ok === false` and `payload` is omitted, the Arena reads `{ error }` as the error payload.)*
 - **Binary Frame (Arena → Bot, `decide_batch` with `binary` encoding):**
-  `[0..3] corrId (uint32 BE)` | `[4..5] timeoutMs (uint16 BE)` | `[6..] EB Binary Batch Request`
+  - **v1 (default / legacy bridges):** `[0..3] corrId (uint32 BE)` | `[4..5] timeoutMs (uint16 BE)` | `[6..] EB Binary Batch Request`
+  - **v2 (opt-in via `X-Arena-Bridge-Version: 2` on WS upgrade, used by `nextsuit-bridge.cjs` v2):** `[0..3] corrId (uint32 BE)` | `[4..5] timeoutMs (uint16 BE)` | `[6] flags (bit0=hasPrevTiming, bit1=prevTimedOut)` | `[7..8] prevSurplusMs (int16 BE)` | `[9..10] prevBudgetMs (uint16 BE)` | `[11..] EB Binary Batch Request`
 - **Binary Frame (Bot → Arena):**
   `[0..3] corrId (uint32 BE)` | `[4..5] statusCode (uint16 BE, e.g. 200)` | `[6..] ER Binary Batch Response` *(or UTF-8 error text when `statusCode !== 200`)*
 - **Heartbeat:** Arena sends WebSocket `ping` every `25s`; clients must respond with `pong`.
@@ -340,7 +342,7 @@ Headers: `Content-Type: application/octet-stream`, `X-Arena-Encoding: binary` (o
 
 ### 3.7 Timeouts, Violations & Violation Decay
 - `singleDecisionTimeoutMs = 1000`, `batchTimeoutMs = min(8000, 1000 + 25 * N)` (`batchBaseTimeoutMs = 1000`, `batchPerDecisionMs = 25`, `batchMaxTimeoutMs = 8000`). HTTP `POST` requests pass the computed deadline in the `X-Arena-Timeout-Ms` header; WebSocket frames pass it in `timeoutMs` (JSON envelope field or binary bytes `[4..5]` `uint16 BE`).
-- Violations (`TIMEOUT`, `ILLEGAL_ACTION`, `SCHEMA_ERROR`, `HTTP_ERROR`, `MISSING_BATCH_RESPONSE`) trigger deterministic legal fallback on strike 1, forfeit on strike 2 in a game (`maxViolationsPerGameBeforeForfeit = 2`), and auto-suspension at `5` consecutive transport faults or `> 2%` rolling violation rate over 50 games.
+- Violations (`TIMEOUT`, `ILLEGAL_ACTION`, `SCHEMA_ERROR`, `HTTP_ERROR`, `MISSING_BATCH_RESPONSE`) trigger deterministic legal fallback on strike 1, forfeit on strike 2 in a game (`maxViolationsPerGameBeforeForfeit = 2`), and auto-suspension at `5` consecutive transport faults or `> 2%` rolling violation rate over 50 games. A failed `/v1/decide-batch` counts as **1 violation** (not `batchSize` violations) in run/global telemetry while still applying fallback and per-game forfeit tracking on each affected table.
 - **Violation Fall-Off:** `1` active violation decays per `100` consecutive clean ranked hands (`lifetimeViolations` preserved).
 
 ---
