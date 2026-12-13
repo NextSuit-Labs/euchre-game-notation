@@ -58,13 +58,15 @@ Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via
   *(Optional `ok?: boolean` and `error?: string` fields are accepted; if `ok === false` and `payload` is omitted, the Arena reads `{ error }` as the error payload.)*
 - **Binary Frame (Arena → Bot, `decide_batch` with `binary` encoding):**
   - **v1 (default / legacy bridges):** `[0..3] corrId (uint32 BE)` | `[4..5] timeoutMs (uint16 BE)` | `[6..] EB Binary Batch Request`
-  - **v2 (opt-in via `X-Arena-Bridge-Version: 2` on WS upgrade, used by `nextsuit-bridge.cjs` v2):** `[0..3] corrId (uint32 BE)` | `[4..5] timeoutMs (uint16 BE)` | `[6] flags (bit0=hasPrevTiming, bit1=prevTimedOut)` | `[7..8] prevSurplusMs (int16 BE)` | `[9..10] prevBudgetMs (uint16 BE)` | `[11..] EB Binary Batch Request`
+  - **v2 / v3 (opt-in via `X-Arena-Bridge-Version: 2` or `3` on WS upgrade, used by `nextsuit-bridge.cjs` v2+):** `[0..3] corrId (uint32 BE)` | `[4..5] timeoutMs (uint16 BE)` | `[6] flags (bit0=hasPrevTiming, bit1=prevTimedOut)` | `[7..8] prevSurplusMs (int16 BE)` | `[9..10] prevBudgetMs (uint16 BE)` | `[11..] EB Binary Batch Request`
 - **Binary Frame (Bot → Arena):**
   `[0..3] corrId (uint32 BE)` | `[4..5] statusCode (uint16 BE, e.g. 200)` | `[6..] ER Binary Batch Response` *(or UTF-8 error text when `statusCode !== 200`)*
+- **Compression (`permessage-deflate`, RFC 7692):** `/ws/bot` supports optional `permessage-deflate` negotiation (`serverNoContextTakeover: false`, `clientNoContextTakeover: true`, `threshold: 256 B`). `nextsuit-bridge.cjs` **v3** negotiates it automatically with a 4 MB inflate-bomb cap (`1009`), cutting JSON tunnel payloads by 93–97% with zero bot code changes. Legacy v1/v2 bridges and native WS clients that do not send `Sec-WebSocket-Extensions` continue receiving uncompressed frames.
+- **Reconnect Grace (`4,000 ms`):** On an unexpected tunnel drop during a run, in-flight and newly arriving decision requests wait up to `4,000 ms` (anchored to the drop, capped per run) for the bridge to reconnect before counting as a transport fault. An in-flight decision keeps its original deadline and is never granted extra think time.
 - **Heartbeat:** Arena sends WebSocket `ping` every `25s`; clients must respond with `pong`.
 - **WebSocket Close Codes:**
   - **Non-retryable (do not auto-reconnect):** `1008` (too many unsolicited frames), `4001` (replaced by newer connection for same bot), `4002` (disconnected by server / HMAC secret rotated / bot deleted), `4003` (bot auto-suspended).
-  - **Transient (reconnect with backoff):** `1001` (server shutting down / deploy restart), `1006` (abnormal network drop).
+  - **Transient (reconnect with backoff):** `1001` (server shutting down / deploy restart), `1006` (abnormal network drop), `1009` (frame or inflated message exceeded max size).
 
 ---
 
@@ -116,7 +118,8 @@ Your bot connects outbound to `wss://arena.nextsuit.org/ws/bot` (natively or via
   }
 }
 ```
-- Arena selects the highest-priority mutually supported encoding (`binary` > `compact-json` > `json`) and compression (`gzip` > `none` for HTTP payloads `> 256 B`, across JSON, compact-json, and binary `EB`; WebSocket frames are always uncompressed).
+- Arena selects the highest-priority mutually supported encoding (`binary` > `compact-json` > `json`) and compression (`gzip` > `none` for HTTP requests `> 1,400 B` JSON or `> 2,048 B` binary `EB` when net savings are `>= 64 B`; over WebSocket `/ws/bot`, optional RFC 7692 `permessage-deflate` compresses frames `>= 256 B` when negotiated).
+- When `batch: true` and `binary` or `compact-json` are negotiated, live single-decision ticks are also dispatched as size-1 batches on `/v1/decide-batch` (preserving the `1,000 ms` single-decision timeout budget).
 
 ### 3.2 `POST /v1/tournament-start` (Optional Pre-Flight Handshake)
 Sent before a tournament starts. Bots that do not implement it may return `404` (Arena proceeds normally). Return `200` (`{ "accepted": true }`) to accept, or `403` / `503` to decline. Subsequent `/v1/decide`, `/v1/decide-batch`, and `/v1/game-end` calls carry the matching `X-Arena-Run-Id` HTTP header (and `runId` on WS JSON frames).
@@ -144,6 +147,8 @@ Sent before a tournament starts. Bots that do not implement it may return `404` 
 ```
 
 ### 3.3 `POST /v1/decide` (Single Decision — Standard JSON)
+> *Note:* Used for JSON-only bots, non-batching bots (`batch: false`), and explicit single-decision Pipeline Tester / Compliance Suite probes. During live runs, bots that advertise `batch: true` with `binary` or `compact-json` receive single-decision ticks as size-1 batches via `POST /v1/decide-batch` (retaining the `1,000 ms` single-decision deadline).
+
 **Request (`DecisionRequest`):**
 ```json
 {
@@ -298,7 +303,7 @@ Header: `X-Arena-Encoding: compact-json` (optional `Content-Encoding: gzip`).
 ```
 
 ### 3.6 `POST /v1/decide-batch` — Tier 3 (Binary `EB` / `ER` Wire Format, v1.0)
-Headers: `Content-Type: application/octet-stream`, `X-Arena-Encoding: binary` (over HTTP, `gzip` is supported on `EB` requests `> 256 B` when negotiated via `compression: ["gzip"]` and optional on `ER` responses with `Content-Encoding: gzip`; over WebSocket `/ws/bot`, binary frames are always uncompressed; multi-byte integers are **Big-Endian**; `legalActions` are always omitted).
+Headers: `Content-Type: application/octet-stream`, `X-Arena-Encoding: binary` (over HTTP, `gzip` is used on `EB` requests `> 2,048 B` when negotiated via `compression: ["gzip"]` and optional on `ER` responses with `Content-Encoding: gzip`; over WebSocket `/ws/bot`, `permessage-deflate` applies only to frames `>= 256 B` when negotiated, so small binary frames stay uncompressed; multi-byte integers are **Big-Endian**; `legalActions` are always omitted).
 
 #### Request Frame: `EB` (`WIRE_VERSION = 0x01`)
 **Header (8 bytes):**

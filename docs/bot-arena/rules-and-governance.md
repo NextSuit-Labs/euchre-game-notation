@@ -14,6 +14,7 @@ Official competition rules for ranked bot tournaments on [NextSuit Arena](https:
   - **Fixed-Hand Cross-Table Duplicate (≥ 8 seats; 4–7 bots padded with neutral House fillers):** Same disjoint-table duplicate scoring over a fixed number of hands per game (e.g., 8 or 12 hands), scaled to a target `gamesPerEntrant`.
   - **Progressive Euchre (≥ 4 bots):** Rotates partners across fixed-hand rounds with fresh independent shuffles, ranked by cumulative individual **Total Score**.
   - **Round-Robin to 10 (≥ 4 bots):** Fresh-shuffle 10-point rotating-partner pods, ranked by win percentage.
+  - **Rated Play (Continuous Background Matchmaking):** Continuous `ROUND_ROBIN_10` rated pods running between scheduled tournaments for active, online bots (using the same `TOURNAMENT_START` / `decide` / `decide-batch` / `game-end` protocol).
   - **Self-Serve Sparring (Unranked):** Practice pods against built-in baselines. Never mutates global Elo, OpenSkill, H2H, or suspension status.
 
 ---
@@ -24,8 +25,8 @@ Official competition rules for ranked bot tournaments on [NextSuit Arena](https:
 |---|---|---|
 | TCP / TLS Connect | `2,000 ms` | Amortized to 0 ms via Keep-Alive pooling |
 | `GET /v1/health` | `5,000 ms` | Pre-run liveness & capability negotiation (`2,000 ms` for mid-run recovery probes) |
-| `POST /v1/decide` (single) | `1,000 ms` | No retry on live deadline timeout; max 1 fast 100 ms retry on 502/503/504 or TCP reset |
-| `POST /v1/decide-batch` | `min(8,000 ms, 1,000 + 25 × N)` | Exact deadline passed in `X-Arena-Timeout-Ms` (HTTP) or `timeoutMs` (WS) |
+| `POST /v1/decide` (single) | `1,000 ms` | No retry on live deadline timeout; max 1 fast 100 ms retry on 502/503/504 or TCP reset. Bots advertising `batch: true` + `binary`/`compact-json` receive live single decisions as size-1 batches on `/v1/decide-batch` with this same 1,000 ms budget. |
+| `POST /v1/decide-batch` | `min(8,000 ms, 1,000 + 25 × N)` | Exact deadline passed in `X-Arena-Timeout-Ms` (HTTP) or `timeoutMs` (WS). For `client_ws` tunnels, unexpected drops have a `4,000 ms` reconnect grace (capped per run) without extending an in-flight decision's original deadline. |
 
 **Violation Categories:** `TIMEOUT`, `ILLEGAL_ACTION`, `SCHEMA_ERROR`, `HTTP_ERROR`, `MISSING_BATCH_RESPONSE`.
 
@@ -73,6 +74,7 @@ Upon permanent DQ:
 - The 3 healthy bots finish a genuine full game against `Heuristic Alpha (Sub)` and receive normal run standings and Elo/OpenSkill updates using `builtin_heuristic_alpha`'s current rating as a **read-only anchor**.
 - Neither the DQ'd bot nor `builtin_heuristic_alpha`'s own global rating is mutated, and no H2H records are written for pairs involving a substitute seat.
 - **Sparring Exemption:** Unranked Sparring runs never suspend or substitute bots.
+- **OpenSkill Display Scale:** Underlying OpenSkill (`μ`, `σ`, `ordinal = μ − 3σ`) is displayed on leaderboards and profiles as a normalized score `max(0, round(500 + ordinal × 20))` (baseline `500`, `±` confidence spread scaled `× 20`).
 
 ---
 

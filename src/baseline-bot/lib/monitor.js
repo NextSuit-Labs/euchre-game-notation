@@ -10,6 +10,8 @@
  *   2. Consume Protocol v1.1 `/v1/game-end` callbacks by persisting every Nth completed
  *      game (default: every 10th game) to `data/` as a JSON snapshot combining the
  *      game-end payload with `GameReadTracker` state.
+ *   3. Aggregate WebSocket bytes-per-decision over every N actions (default: 100)
+ *      when running in Client Tunnel (`--tunnel`) mode.
  *
  * Safe to remove, disable (`quiet: true`, `PERSIST_EVERY_N_GAMES=0`), or replace with
  * your own telemetry, training-data pipeline, or adaptive MCTS/search time-budget controller.
@@ -30,6 +32,7 @@ const path = require('path');
  * @param {(message: string) => void} [options.logger=console.log] - Log sink function.
  * @param {string} [options.dataDir] - Directory for persisted game-end JSON snapshots (defaults to `../data`).
  * @param {number} [options.persistEveryNGames] - Persist every Nth completed game (defaults to `10`; `0` disables).
+ * @param {number} [options.bytesLogEveryNDecisions=100] - Log aggregated WS bytes/decision every N decisions (`0` disables).
  * @param {(gameId: string) => object | null} [options.getGameState] - Optional tracker lookup for per-game reads.
  */
 function createExampleMonitor(options = {}) {
@@ -37,6 +40,10 @@ function createExampleMonitor(options = {}) {
   const rawInterval = options.intervalMs !== undefined ? Number(options.intervalMs) : 5000;
   const intervalMs = Number.isFinite(rawInterval) && rawInterval > 0 ? Math.floor(rawInterval) : 5000;
   const logFn = typeof options.logger === 'function' ? options.logger : console.log;
+  const rawBytesLogN =
+    options.bytesLogEveryNDecisions !== undefined ? Number(options.bytesLogEveryNDecisions) : 100;
+  const bytesLogEveryNDecisions =
+    Number.isFinite(rawBytesLogN) && rawBytesLogN >= 0 ? Math.floor(rawBytesLogN) : 100;
 
   const dataDir = options.dataDir !== undefined
     ? options.dataDir
@@ -48,6 +55,11 @@ function createExampleMonitor(options = {}) {
   const getGameState = typeof options.getGameState === 'function' ? options.getGameState : null;
 
   let gamesCompleted = 0;
+  let wsWindowDecisions = 0;
+  let wsWindowInBytes = 0;
+  let wsWindowOutBytes = 0;
+  let wsWindowFrames = 0;
+  let wsTotalDecisions = 0;
   let lastLocalCall = null;
   let timingSamples = 0;
   let botSumMs = 0;
@@ -141,6 +153,30 @@ function createExampleMonitor(options = {}) {
     }
   }
 
+  function recordWsBandwidth(decisionCount, inBytes, outBytes) {
+    if (!enabled || bytesLogEveryNDecisions <= 0 || decisionCount <= 0) return;
+    wsWindowDecisions += decisionCount;
+    wsWindowInBytes += inBytes;
+    wsWindowOutBytes += outBytes;
+    wsWindowFrames += 1;
+    wsTotalDecisions += decisionCount;
+
+    if (wsWindowDecisions >= bytesLogEveryNDecisions) {
+      const totalBytes = wsWindowInBytes + wsWindowOutBytes;
+      const inPerDec = wsWindowInBytes / wsWindowDecisions;
+      const outPerDec = wsWindowOutBytes / wsWindowDecisions;
+      const totalPerDec = totalBytes / wsWindowDecisions;
+      logFn(
+        `[Euchre Bot Server] WS bandwidth (last ${wsWindowDecisions} decisions across ${wsWindowFrames} frames, total=${wsTotalDecisions}): ` +
+          `${totalPerDec.toFixed(1)} B/decision (in=${inPerDec.toFixed(1)} B/dec, out=${outPerDec.toFixed(1)} B/dec | ${totalBytes} B total)`
+      );
+      wsWindowDecisions = 0;
+      wsWindowInBytes = 0;
+      wsWindowOutBytes = 0;
+      wsWindowFrames = 0;
+    }
+  }
+
   function reset() {
     lastLocalCall = null;
   }
@@ -186,6 +222,7 @@ function createExampleMonitor(options = {}) {
     observeArrival,
     trackResponse,
     recordGameEnd,
+    recordWsBandwidth,
     reset,
     stop,
   };

@@ -277,7 +277,9 @@ export interface BotServerOptions {
   quiet?: boolean;
   /** Interval in ms for logging inter-call turnaround gaps during matches (default `5000`). */
   gapLogIntervalMs?: number;
-  /** Optional custom log sink for periodic inter-call turnaround logs (defaults to `console.log`). */
+  /** Aggregate and log WS bytes per decision every N decisions in tunnel mode (default `100`; `0` disables). */
+  bytesLogEveryNDecisions?: number;
+  /** Optional custom log sink for periodic inter-call turnaround and WS bandwidth logs (defaults to `console.log`). */
   logger?: (message: string) => void;
   /** Protocol version to advertise in `/v1/health` (defaults to `'1.1'`). */
   protocolVersion?: '1.0' | '1.1';

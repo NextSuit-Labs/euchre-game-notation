@@ -227,8 +227,9 @@ function createBotServer(options = {}) {
   //   - Persists every 10th `/v1/game-end` callback to `data/` as a JSON snapshot.
   // Safe to remove or replace with your own telemetry / training pipeline.
   const monitor = createExampleMonitor({
-    enabled: !options.quiet,
+    enabled: !options.quiet || typeof options.logger === 'function',
     intervalMs: options.gapLogIntervalMs,
+    bytesLogEveryNDecisions: options.bytesLogEveryNDecisions,
     logger: options.logger,
     dataDir: options.dataDir,
     persistEveryNGames: options.persistEveryNGames,
@@ -629,6 +630,8 @@ function createBotServer(options = {}) {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
 
+  server.monitor = monitor;
+
   server.on('close', () => {
     monitor.stop();
   });
@@ -704,6 +707,8 @@ function startServer(options = {}) {
         hmacSecret,
         targetUrl: `http://127.0.0.1:${actualPort}`,
         quiet,
+        onWsDecisionBytes: (decisionCount, inBytes, outBytes) =>
+          server.monitor.recordWsBandwidth(decisionCount, inBytes, outBytes),
       });
       server.bridge = bridge;
       bridge.ready.then(

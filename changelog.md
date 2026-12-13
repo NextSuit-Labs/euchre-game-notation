@@ -4,6 +4,13 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.3] - 2026-12-13
+### Added & Improved
+- **Bot Arena Wire Efficiency & `nextsuit-bridge.cjs` v3 (`permessage-deflate`)**:
+  - Upgraded `src/baseline-bot/nextsuit-bridge.cjs` to Bridge v3 (`X-Arena-Bridge-Version: 3`) with zero-dependency RFC 7692 WebSocket `permessage-deflate` streaming decompression (`zlib.createInflateRaw`, fragmented-frame support, and 4 MB deflate-bomb guard).
+  - Added aggregated **WebSocket bytes-per-decision** logging to `src/baseline-bot/nextsuit-bridge.cjs` (reporting two-way total, `in`, and `out` bytes per decision every `100` decisions by default; configurable via `bytesLogEveryNDecisions`) with unit test coverage in `src/baseline-bot/test/self-test.js`.
+  - Updated [schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md](schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md), [docs/bot-arena/README.md](docs/bot-arena/README.md), [docs/bot-arena/rules-and-governance.md](docs/bot-arena/rules-and-governance.md), [docs/bot-arena/CHANGELOG.md](docs/bot-arena/CHANGELOG.md), and [src/baseline-bot/README.md](src/baseline-bot/README.md) for single-decision negotiated binary/compact batch-of-1 encoding, WS `permessage-deflate`, 4-second tunnel reconnect grace, continuous Rated Play, and normalized OpenSkill display.
+
 ## [1.7.2] - 2026-12-07
 ### Added & Improved
 - **Bot Arena Previous-Dispatch Timing Feedback (`X-Arena-Prev-*` / `prevTiming`)**:

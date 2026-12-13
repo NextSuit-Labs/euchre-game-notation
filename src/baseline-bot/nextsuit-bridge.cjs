@@ -28,6 +28,7 @@ const path = require('path');
 const zlib = require('zlib');
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const DEFLATE_TRAILER = Buffer.from([0x00, 0x00, 0xff, 0xff]);
 const MAX_FRAME_BYTES = 4 * 1024 * 1024; // 4 MB safety limit
 const MAX_LOCAL_RESPONSE_BYTES = 4 * 1024 * 1024; // 4 MB cap on local HTTP bot responses + gzip bomb guard
 const DEFAULT_MAX_IN_FLIGHT = 32; // Cap concurrent local HTTP forwards to prevent client DoS
@@ -128,10 +129,113 @@ class MinimalWebSocketClient extends EventEmitter {
     this.closed = false;
     this.buffer = Buffer.alloc(0);
     this.fragOpcode = null;
+    this.fragCompressed = false;
     this.fragChunks = [];
     this.fragTotalLen = 0;
+    this.deflateEnabled = false;
+    this.serverNoContextTakeover = false;
+    this._inflater = null;
+    this._inflateQueue = [];
+    this._inflating = false;
 
     this._connect();
+  }
+
+  _destroyInflater() {
+    this._inflateQueue = [];
+    this._inflating = false;
+    if (this._inflater) {
+      try {
+        this._inflater.removeAllListeners();
+        this._inflater.destroy();
+      } catch {}
+      this._inflater = null;
+    }
+  }
+
+  _enqueueMessage(payload, isBinary, compressed) {
+    if (!compressed && !this._inflating && this._inflateQueue.length === 0) {
+      this.emit('message', payload, isBinary);
+      return;
+    }
+    this._inflateQueue.push({ payload, isBinary, compressed });
+    if (!this._inflating) {
+      this._drainInflateQueue();
+    }
+  }
+
+  _drainInflateQueue() {
+    if (this.closed || this._inflating) return;
+    while (this._inflateQueue.length > 0 && !this.closed) {
+      const next = this._inflateQueue.shift();
+      if (!next.compressed) {
+        this.emit('message', next.payload, next.isBinary);
+        continue;
+      }
+      this._inflating = true;
+      this._inflateMessage(next.payload, next.isBinary);
+      return;
+    }
+  }
+
+  _inflateMessage(payload, isBinary) {
+    let inflater = this._inflater;
+    if (!inflater || this.serverNoContextTakeover) {
+      inflater = zlib.createInflateRaw({ windowBits: 15 });
+      if (!this.serverNoContextTakeover) {
+        this._inflater = inflater;
+      }
+    }
+
+    const chunks = [];
+    let totalLen = 0;
+    let settled = false;
+
+    const cleanup = () => {
+      inflater.off('data', onData);
+      inflater.off('error', onError);
+      if (this.serverNoContextTakeover) {
+        try {
+          inflater.destroy();
+        } catch {}
+      }
+    };
+
+    const onData = (chunk) => {
+      if (settled || this.closed) return;
+      totalLen += chunk.byteLength;
+      if (totalLen > MAX_FRAME_BYTES) {
+        settled = true;
+        cleanup();
+        this._destroyInflater();
+        this.close(1009, 'Message too large');
+        return;
+      }
+      chunks.push(chunk);
+    };
+
+    const onError = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      this._destroyInflater();
+      this.close(1007, 'Invalid compressed frame');
+    };
+
+    inflater.on('data', onData);
+    inflater.on('error', onError);
+
+    inflater.write(payload);
+    inflater.write(DEFLATE_TRAILER);
+    inflater.flush(zlib.constants.Z_SYNC_FLUSH, () => {
+      if (settled || this.closed) return;
+      settled = true;
+      cleanup();
+      const out = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, totalLen);
+      this._inflating = false;
+      this.emit('message', out, isBinary);
+      this._drainInflateQueue();
+    });
   }
 
   _connect() {
@@ -155,6 +259,7 @@ class MinimalWebSocketClient extends EventEmitter {
         Upgrade: 'websocket',
         'Sec-WebSocket-Version': '13',
         'Sec-WebSocket-Key': wsKey,
+        'Sec-WebSocket-Extensions': 'permessage-deflate; client_no_context_takeover',
         ...this.headers,
       },
     });
@@ -201,14 +306,28 @@ class MinimalWebSocketClient extends EventEmitter {
       this.socket = socket;
       socket.setNoDelay(true);
 
+      const extHeader = String(res.headers['sec-websocket-extensions'] || '');
+      const extParts = extHeader.split(',').map((s) => s.trim()).filter(Boolean);
+      const deflateOffer = extParts.find((p) => p.split(';')[0].trim().toLowerCase() === 'permessage-deflate');
+      if (deflateOffer) {
+        this.deflateEnabled = true;
+        const params = deflateOffer
+          .split(';')
+          .slice(1)
+          .map((p) => p.trim().toLowerCase());
+        this.serverNoContextTakeover = params.some((p) => p === 'server_no_context_takeover');
+      }
+
       socket.on('data', (chunk) => this._onData(chunk));
       socket.on('close', () => {
+        this._destroyInflater();
         if (!this.closed) {
           this.closed = true;
           this.emit('close', 1006, 'Connection dropped');
         }
       });
       socket.on('error', (err) => {
+        this._destroyInflater();
         if (!this.closed) {
           this.emit('error', err);
         }
@@ -239,7 +358,13 @@ class MinimalWebSocketClient extends EventEmitter {
       const b0 = this.buffer[0];
       const b1 = this.buffer[1];
       const fin = (b0 & 0x80) !== 0;
+      const rsv1 = (b0 & 0x40) !== 0;
+      const rsv23 = (b0 & 0x30) !== 0;
       const opcode = b0 & 0x0f;
+      if (rsv23 || (rsv1 && (!this.deflateEnabled || opcode === 0x0 || opcode >= 0x8))) {
+        this.close(1002, 'Protocol error');
+        return;
+      }
       const masked = (b1 & 0x80) !== 0;
       let payloadLen = b1 & 0x7f;
       let offset = 2;
@@ -316,9 +441,10 @@ class MinimalWebSocketClient extends EventEmitter {
       // Data frames (Text 0x1, Binary 0x2, Continuation 0x0)
       if (opcode === 0x1 || opcode === 0x2) {
         if (fin) {
-          this.emit('message', payload, opcode === 0x2);
+          this._enqueueMessage(payload, opcode === 0x2, rsv1);
         } else {
           this.fragOpcode = opcode;
+          this.fragCompressed = rsv1;
           this.fragChunks = [payload];
           this.fragTotalLen = payload.byteLength;
         }
@@ -332,10 +458,12 @@ class MinimalWebSocketClient extends EventEmitter {
         if (fin) {
           const full = Buffer.concat(this.fragChunks, this.fragTotalLen);
           const isBin = this.fragOpcode === 0x2;
+          const comp = this.fragCompressed;
           this.fragOpcode = null;
+          this.fragCompressed = false;
           this.fragChunks = [];
           this.fragTotalLen = 0;
-          this.emit('message', full, isBin);
+          this._enqueueMessage(full, isBin, comp);
         }
       }
     }
@@ -360,6 +488,7 @@ class MinimalWebSocketClient extends EventEmitter {
   close(code = 1000, reason = '') {
     if (this.closed) return;
     this.closed = true;
+    this._destroyInflater();
     if (this.socket && !this.socket.destroyed) {
       try {
         const reasonBuf = Buffer.from(String(reason || ''), 'utf8');
@@ -659,6 +788,50 @@ function startBridge(options) {
   const warn = (...args) => {
     if (!quiet) console.warn('[NextSuit Bridge]', ...args);
   };
+  const rawBytesLogN =
+    options.bytesLogEveryNDecisions !== undefined ? Number(options.bytesLogEveryNDecisions) : 100;
+  const bytesLogEveryNDecisions =
+    Number.isFinite(rawBytesLogN) && rawBytesLogN >= 0 ? Math.floor(rawBytesLogN) : 100;
+  const metricsLogFn =
+    typeof options.logger === 'function' ? options.logger : (!quiet ? (line) => console.log(line) : null);
+
+  let wsWindowDecisions = 0;
+  let wsWindowInBytes = 0;
+  let wsWindowOutBytes = 0;
+  let wsWindowFrames = 0;
+  let wsTotalDecisions = 0;
+
+  const onWsDecisionBytes =
+    typeof options.onWsDecisionBytes === 'function' ? options.onWsDecisionBytes : null;
+
+  function recordWsDecisionBytes(decisionCount, inBytes, outBytes) {
+    if (decisionCount <= 0) return;
+    if (onWsDecisionBytes) {
+      onWsDecisionBytes(decisionCount, inBytes, outBytes);
+      return;
+    }
+    if (bytesLogEveryNDecisions <= 0 || !metricsLogFn) return;
+    wsWindowDecisions += decisionCount;
+    wsWindowInBytes += inBytes;
+    wsWindowOutBytes += outBytes;
+    wsWindowFrames += 1;
+    wsTotalDecisions += decisionCount;
+
+    if (wsWindowDecisions >= bytesLogEveryNDecisions) {
+      const totalBytes = wsWindowInBytes + wsWindowOutBytes;
+      const inPerDec = wsWindowInBytes / wsWindowDecisions;
+      const outPerDec = wsWindowOutBytes / wsWindowDecisions;
+      const totalPerDec = totalBytes / wsWindowDecisions;
+      metricsLogFn(
+        `[NextSuit Bridge] WS bandwidth (last ${wsWindowDecisions} decisions across ${wsWindowFrames} frames, total=${wsTotalDecisions}): ` +
+          `${totalPerDec.toFixed(1)} B/decision (in=${inPerDec.toFixed(1)} B/dec, out=${outPerDec.toFixed(1)} B/dec | ${totalBytes} B total)`
+      );
+      wsWindowDecisions = 0;
+      wsWindowInBytes = 0;
+      wsWindowOutBytes = 0;
+      wsWindowFrames = 0;
+    }
+  }
 
   const allowInsecureWs =
     options.allowInsecureWs !== undefined
@@ -730,13 +903,16 @@ function startBridge(options) {
       'X-Arena-Timestamp': sig.timestamp,
       'X-Arena-Nonce': nonce,
       'X-Arena-Signature': sig.signature,
-      'X-Arena-Bridge-Version': '2',
+      'X-Arena-Bridge-Version': '3',
     });
     ws = client;
 
     client.on('open', () => {
       backoffMs = 1000;
-      log(`Connected to ${wsUrl} as ${botId} -> forwarding to ${targetUrl}`);
+      log(
+        `Connected to ${wsUrl} as ${botId} -> forwarding to ${targetUrl}` +
+          ` (deflate: ${client.deflateEnabled ? 'on' : 'off'})`
+      );
       if (initialOpenResolve) {
         const r = initialOpenResolve;
         initialOpenResolve = null;
@@ -792,6 +968,16 @@ function startBridge(options) {
           reply.writeUInt16BE(res.statusCode, 4);
           res.body.copy(reply, 6);
           client.sendBinary(reply);
+          if (
+            res.statusCode >= 200 &&
+            res.statusCode < 300 &&
+            ebBytes.byteLength >= 8 &&
+            ebBytes[0] === 0x45 &&
+            ebBytes[1] === 0x42
+          ) {
+            const batchDecisionCount = ebBytes.readUInt16BE(6);
+            recordWsDecisionBytes(batchDecisionCount, data.byteLength, reply.byteLength);
+          }
         } catch (err) {
           const errBuf = Buffer.from(err && err.message ? err.message : 'Local bot error', 'utf8');
           const reply = Buffer.allocUnsafe(6 + errBuf.byteLength);
@@ -845,14 +1031,25 @@ function startBridge(options) {
       try {
         const res = await forwarder.handleJson(msg);
         requestsHandled++;
-        client.sendText(
-          JSON.stringify({
-            corrId: msg.corrId,
-            ok: res.statusCode >= 200 && res.statusCode < 300,
-            statusCode: res.statusCode,
-            payload: res.payload,
-          })
-        );
+        const replyText = JSON.stringify({
+          corrId: msg.corrId,
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          statusCode: res.statusCode,
+          payload: res.payload,
+        });
+        client.sendText(replyText);
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          let decisionCount = 0;
+          if (msg.op === 'decide') {
+            decisionCount = 1;
+          } else if (msg.op === 'decide_batch' && msg.payload && typeof msg.payload === 'object') {
+            if (Array.isArray(msg.payload.d)) decisionCount = msg.payload.d.length;
+            else if (Array.isArray(msg.payload.decisions)) decisionCount = msg.payload.decisions.length;
+          }
+          if (decisionCount > 0) {
+            recordWsDecisionBytes(decisionCount, data.byteLength, Buffer.byteLength(replyText, 'utf8'));
+          }
+        }
       } catch (err) {
         client.sendText(
           JSON.stringify({

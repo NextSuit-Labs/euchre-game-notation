@@ -22,7 +22,7 @@ const { defaultReadTracker, chooseAction } = require('../lib/strategy');
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
-function encodeServerWsFrame(opcode, payloadBuf) {
+function encodeServerWsFrame(opcode, payloadBuf, rsv1 = false) {
   const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(payloadBuf || '', 'utf8');
   const len = payload.byteLength;
   let headerLen = 2;
@@ -30,7 +30,7 @@ function encodeServerWsFrame(opcode, payloadBuf) {
   else if (len > 65535) headerLen += 8;
 
   const frame = Buffer.allocUnsafe(headerLen + len);
-  frame[0] = 0x80 | (opcode & 0x0f);
+  frame[0] = 0x80 | (rsv1 ? 0x40 : 0x00) | (opcode & 0x0f);
   let offset = 1;
   if (len < 126) {
     frame[offset++] = len;
@@ -754,12 +754,15 @@ async function run() {
       // 10b. Start baseline-bot in single-command tunnel mode
       let lastTunnelTimeoutMs;
       let lastTunnelPrevTiming;
+      const tunnelMonitorLogs = [];
       const tunnelServer = startServer({
         tunnel: true,
         botId: 'bot_selftest',
         hmacSecret: TEST_SECRET,
         wsUrl,
         quiet: true,
+        bytesLogEveryNDecisions: 3,
+        logger: (line) => tunnelMonitorLogs.push(line),
         decideFn: (decisionReq, context) => {
           lastTunnelTimeoutMs = context && context.arenaTimeoutMs;
           lastTunnelPrevTiming = context && context.prevTiming;
@@ -833,6 +836,12 @@ async function run() {
         assert.strictEqual(binV2Frame.payload.readUInt16BE(4), 200);
         assert.strictEqual(lastTunnelTimeoutMs, 1500);
         assert.deepStrictEqual(lastTunnelPrevTiming, { surplusMs: -25, budgetMs: 1025, timedOut: true });
+        assert.ok(
+          tunnelMonitorLogs.some(
+            (l) => l.includes('[Euchre Bot Server] WS bandwidth (last 3 decisions across 2 frames') && l.includes('B/decision')
+          ),
+          `Expected monitor.js WS bandwidth log in tunnel mode, got: ${JSON.stringify(tunnelMonitorLogs)}`
+        );
 
         // Protocol v1.1: game_end over WSS JSON frame
         const gameEndEvent = {
@@ -882,6 +891,43 @@ async function run() {
         const trackedGameEnd = defaultReadTracker.getGameState('g_9f3a1c2e');
         assert.ok(trackedGameEnd && trackedGameEnd.finished === true);
         assert.strictEqual(trackedGameEnd.seats.N.marches, 1);
+
+        // 10c. Verify WS bytes-per-decision logger aggregates across N decisions (default 100)
+        const wsBandwidthLogs = [];
+        const bwBridge = startBridge({
+          wsUrl,
+          botId: 'bot_selftest',
+          hmacSecret: TEST_SECRET,
+          targetUrl: `http://127.0.0.1:${port}`,
+          quiet: true,
+          bytesLogEveryNDecisions: 3,
+          logger: (line) => wsBandwidthLogs.push(line),
+        });
+        try {
+          await bwBridge.ready;
+          // 1 JSON decide (1 decision) + 1 binary batch (2 decisions) = 3 decisions -> triggers 1 aggregated log
+          const bwDecide = await mockWs.sendAndWait(
+            0x1,
+            JSON.stringify({ corrId: 20, op: 'decide', timeoutMs: 1000, payload: sampleReq })
+          );
+          assert.strictEqual(JSON.parse(bwDecide.payload.toString('utf8')).statusCode, 200);
+          assert.strictEqual(wsBandwidthLogs.length, 0, 'Should not log before reaching N decisions');
+
+          const bwBin = Buffer.allocUnsafe(6 + binReq.byteLength);
+          bwBin.writeUInt32BE(21, 0);
+          bwBin.writeUInt16BE(1300, 4);
+          binReq.copy(bwBin, 6);
+          const bwBinReply = await mockWs.sendAndWait(0x2, bwBin);
+          assert.strictEqual(bwBinReply.payload.readUInt16BE(4), 200);
+          assert.strictEqual(wsBandwidthLogs.length, 1, 'Expected 1 aggregated WS bandwidth log at N=3 decisions');
+          assert.ok(
+            wsBandwidthLogs[0].includes('WS bandwidth (last 3 decisions across 2 frames') &&
+              wsBandwidthLogs[0].includes('B/decision'),
+            `Unexpected WS bandwidth log format: ${wsBandwidthLogs[0]}`
+          );
+        } finally {
+          bwBridge.stop();
+        }
       } finally {
         if (tunnelServer.bridge) tunnelServer.bridge.stop();
         await new Promise((resolve) => tunnelServer.close(resolve));
@@ -1134,7 +1180,143 @@ async function run() {
       await new Promise((resolve) => gapServer.close(resolve));
     }
 
-    console.log('[PASS] All self-tests passed (health v1.1, BASE_PATH, HMAC, gzip, tournament-start, binary EB v1/v2 -> ER v1, compact-json + lh, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling, HTTP & WSS game-end, WSS Client Tunnel, timing compare log).');
+    // 13. Bridge v3 RFC 7692 permessage-deflate negotiation & consecutive context-takeover compressed frames
+    {
+      let seenBridgeVer = null;
+      let seenExtHeader = null;
+      let activeSock = null;
+      const deflateWaiters = [];
+      const deflater = zlib.createDeflateRaw({ windowBits: 15 });
+
+      const deflateWsServer = http.createServer((_req, res) => {
+        res.writeHead(404);
+        res.end();
+      });
+      deflateWsServer.on('upgrade', (req, socket) => {
+        seenBridgeVer = String(req.headers['x-arena-bridge-version'] || '');
+        seenExtHeader = String(req.headers['sec-websocket-extensions'] || '');
+        const wsKey = String(req.headers['sec-websocket-key'] || '');
+        const accept = crypto.createHash('sha1').update(wsKey + WS_GUID).digest('base64');
+        socket.write(
+          `HTTP/1.1 101 Switching Protocols\r\n` +
+            `Upgrade: websocket\r\n` +
+            `Connection: Upgrade\r\n` +
+            `Sec-WebSocket-Accept: ${accept}\r\n` +
+            `Sec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover\r\n\r\n`
+        );
+        activeSock = socket;
+        let rxBuf = Buffer.alloc(0);
+        socket.on('data', (chunk) => {
+          rxBuf = rxBuf.byteLength === 0 ? Buffer.from(chunk) : Buffer.concat([rxBuf, chunk]);
+          while (rxBuf.byteLength >= 2) {
+            const opcode = rxBuf[0] & 0x0f;
+            const masked = (rxBuf[1] & 0x80) !== 0;
+            let len = rxBuf[1] & 0x7f;
+            let off = 2;
+            if (len === 126) {
+              if (rxBuf.byteLength < 4) return;
+              len = rxBuf.readUInt16BE(2);
+              off = 4;
+            } else if (len === 127) {
+              if (rxBuf.byteLength < 10) return;
+              len = Number(rxBuf.readBigUInt64BE(2));
+              off = 10;
+            }
+            const tot = off + (masked ? 4 : 0) + len;
+            if (rxBuf.byteLength < tot) return;
+            let pl;
+            if (masked) {
+              const mk = rxBuf.subarray(off, off + 4);
+              off += 4;
+              pl = Buffer.allocUnsafe(len);
+              for (let i = 0; i < len; i++) pl[i] = rxBuf[off + i] ^ mk[i & 3];
+            } else {
+              pl = Buffer.from(rxBuf.subarray(off, off + len));
+            }
+            rxBuf = rxBuf.subarray(tot);
+            if (opcode === 0x1 || opcode === 0x2) {
+              const w = deflateWaiters.shift();
+              if (w) w({ payload: pl, isBinary: opcode === 0x2 });
+            }
+          }
+        });
+      });
+
+      const compressFrame = (rawBuf) =>
+        new Promise((resolve) => {
+          const outChunks = [];
+          const onData = (c) => outChunks.push(c);
+          deflater.on('data', onData);
+          deflater.write(rawBuf);
+          deflater.flush(zlib.constants.Z_SYNC_FLUSH, () => {
+            deflater.off('data', onData);
+            let combined = Buffer.concat(outChunks);
+            // Strip RFC 7692 0x00 0x00 0xff 0xff tail
+            if (
+              combined.byteLength >= 4 &&
+              combined[combined.byteLength - 4] === 0x00 &&
+              combined[combined.byteLength - 3] === 0x00 &&
+              combined[combined.byteLength - 2] === 0xff &&
+              combined[combined.byteLength - 1] === 0xff
+            ) {
+              combined = combined.subarray(0, combined.byteLength - 4);
+            }
+            resolve(combined);
+          });
+        });
+
+      await new Promise((resolve) => deflateWsServer.listen(0, '127.0.0.1', resolve));
+      const dPort = deflateWsServer.address().port;
+      const dBridge = startBridge({
+        wsUrl: `ws://127.0.0.1:${dPort}/ws/bot`,
+        botId: 'bot_deflate_test',
+        hmacSecret: TEST_SECRET,
+        targetUrl: `http://127.0.0.1:${port}`,
+        quiet: true,
+      });
+
+      try {
+        await dBridge.ready;
+        assert.strictEqual(seenBridgeVer, '3', `Expected X-Arena-Bridge-Version: 3, got ${seenBridgeVer}`);
+        assert.ok(
+          seenExtHeader && seenExtHeader.includes('permessage-deflate'),
+          `Expected permessage-deflate offer, got ${seenExtHeader}`
+        );
+
+        const compressedSizes = [];
+        for (let i = 1; i <= 3; i++) {
+          const frameJson = JSON.stringify({
+            corrId: 900 + i,
+            op: 'decide',
+            encoding: 'json',
+            timeoutMs: 1000,
+            payload: { ...sampleReq, requestId: `deflate-req-${i}` },
+          });
+          const compressed = await compressFrame(Buffer.from(frameJson, 'utf8'));
+          compressedSizes.push(compressed.byteLength);
+          const replyPromise = new Promise((resolve) => deflateWaiters.push(resolve));
+          activeSock.write(encodeServerWsFrame(0x1, compressed, true));
+          const reply = await replyPromise;
+          assert.strictEqual(reply.isBinary, false);
+          const parsed = JSON.parse(reply.payload.toString('utf8'));
+          assert.strictEqual(parsed.corrId, 900 + i);
+          assert.strictEqual(parsed.statusCode, 200);
+          assert.strictEqual(parsed.payload.requestId, `deflate-req-${i}`);
+        }
+        // Context takeover: 3rd identical-structure frame should compress much smaller than 1st
+        assert.ok(
+          compressedSizes[2] < compressedSizes[0],
+          `Expected stateful deflate savings: frame1=${compressedSizes[0]}B, frame3=${compressedSizes[2]}B`
+        );
+      } finally {
+        dBridge.stop();
+        deflater.destroy();
+        if (activeSock && !activeSock.destroyed) activeSock.destroy();
+        await new Promise((resolve) => deflateWsServer.close(resolve));
+      }
+    }
+
+    console.log('[PASS] All self-tests passed (health v1.1, BASE_PATH, HMAC, gzip, tournament-start, binary EB v1/v2 -> ER v1, compact-json + lh, standard-json batch, truncated binary, budget enforcement, async decideFn/decideBatchFn, 500 error handling, HTTP & WSS game-end, WSS Client Tunnel, bridge v3 permessage-deflate, timing compare log).');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

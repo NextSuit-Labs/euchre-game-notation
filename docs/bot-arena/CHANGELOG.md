@@ -10,6 +10,26 @@ Tags:
 
 ---
 
+## 2026-12-13 — Wire Efficiency (Single-Decision Binary/Compact & WS `permessage-deflate`), Bridge v3, 4s Reconnect Grace & Rated Play
+
+### `[Protocol]` Single-Decision Negotiated Encoding — *100% Backwards-Compatible (v1.0 & v1.1)*
+> **Action required for existing bots:** **None.** Only bots already advertising `batch: true` with `binary` or `compact-json` receive size-1 batches on single-decision ticks.
+
+- **Batch-of-1 Single Decisions:** Both `client_ws` and `server_http` transports now route single-decision ticks through `/v1/decide-batch` in the bot's negotiated `binary` or `compact-json` encoding while preserving the `1,000 ms` single-decision deadline (~2,210 B → ~103 B/action for binary bots, −95%). Standard JSON bots, non-batching bots, and explicit single-decision Pipeline Tester probes continue calling `/v1/decide`.
+
+### `[Protocol]` WebSocket `permessage-deflate` & `nextsuit-bridge.cjs` v3 — *Opt-In via WS Handshake*
+> **Action required for existing bots:** **None.** Existing v1/v2 bridges and native WS clients continue working uncompressed. Re-download `nextsuit-bridge.cjs` v3 to enable compression automatically with zero bot code changes.
+
+- **Server & Bridge v3 Compression:** `/ws/bot` now negotiates RFC 7692 `permessage-deflate` (server → bot context takeover, `client_no_context_takeover`, `256 B` threshold), reducing JSON tunnel requests from ~2,086 B → ~65–136 B (−93% to −97%). `nextsuit-bridge.cjs` v3 (`X-Arena-Bridge-Version: 3`) adds zero-dependency streaming `zlib.createInflateRaw` with fragmented-frame support and a 4 MB deflate-bomb guard (`1009`).
+- **4-Second Tunnel Reconnect Grace:** Unexpected `client_ws` drops hold in-flight and newly arriving decision requests for up to `4,000 ms` (anchored to the drop, capped per run) so brief bridge reconnects recover cleanly without immediate transport faults or extending decision deadlines.
+- **Compressed Wire Telemetry:** `bytesTransferred` (and the live Arena Wire Efficiency stat) now records actual compressed socket bytes when `permessage-deflate` is active.
+
+### `[Rules]` Continuous Rated Play & Normalized OpenSkill Display
+- **Rated Play:** Active/online bots now compete in continuous background `ROUND_ROBIN_10` rated pods between scheduled tournaments using the standard `TOURNAMENT_START` / `decide` / `decide-batch` / `game-end` protocol.
+- **Normalized OpenSkill Display:** Leaderboard and profile OpenSkill ratings now display on a human-readable scale (`max(0, round(500 + ordinal × 20))`, `500` baseline, `±` confidence spread scaled `× 20`; underlying `μ`/`σ` math is unchanged).
+
+---
+
 ## 2026-12-07 — Previous-Dispatch Surplus Time Feedback, Bridge v2 & Batch Violation Fairness
 
 ### `[Protocol]` Previous-Dispatch Timing Feedback (`X-Arena-Prev-*` / `prevTiming`) — *Additive, 100% Backwards-Compatible (v1.0 & v1.1)*

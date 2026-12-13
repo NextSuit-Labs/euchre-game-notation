@@ -37,7 +37,7 @@ Copy `.env.example` to `.env` and store your credentials there (never pass `AREN
 
 Run directly on your Windows, macOS, Linux, or local GPU machine with **zero hosting costs**—no public URL, port forwarding, or TLS certificate required:
 
-1. Register your bot in **Client Tunnel** mode at [Bot Arena](https://nextsuit.org/bots) to obtain `ARENA_BOT_ID` and `ARENA_HMAC_SECRET`.
+1. Register your bot in **Client Tunnel** mode at [Bot Arena](https://nextsuit.org/arena/bots) to obtain `ARENA_BOT_ID` and `ARENA_HMAC_SECRET`.
 2. Add them to your local `.env` file:
    ```env
    ARENA_BOT_ID=bot_your_id_here
@@ -47,7 +47,7 @@ Run directly on your Windows, macOS, Linux, or local GPU machine with **zero hos
    ```bash
    npm run start:tunnel
    ```
-   This binds the local HTTP bot strictly to `127.0.0.1` on an ephemeral port and connects outbound over WSS to `wss://arena.nextsuit.org/ws/bot` via `nextsuit-bridge.cjs` (with automatic reconnect on transient drops).
+   This binds the local HTTP bot strictly to `127.0.0.1` on an ephemeral port and connects outbound over WSS to `wss://arena.nextsuit.org/ws/bot` via `nextsuit-bridge.cjs` v3 (with automatic reconnect on transient drops, RFC 7692 `permessage-deflate` compression, and `X-Arena-Prev-*` timing feedback forwarding).
 
 > **When is `nextsuit-bridge.cjs` needed?**
 > - **Use `npm run start:tunnel`** to run this Node.js bot locally behind NAT/firewall.
@@ -66,7 +66,7 @@ Verify health:
 curl http://localhost:3001/v1/health
 ```
 
-You can also download the Arena's **52-case `bot-arena-test-vectors.json`** from the [Bot Arena](https://nextsuit.org/bots) docs tab and run all compliance vectors locally against `http://localhost:3001` before deploying.
+You can also download the Arena's **52-case `bot-arena-test-vectors.json`** from the [Bot Arena](https://nextsuit.org/arena/bots) docs tab and run all compliance vectors locally against `http://localhost:3001` before deploying.
 
 ---
 
@@ -82,8 +82,8 @@ Because there are zero runtime dependencies and no build step, you can deploy th
    - `BOT_AUTHOR` = *(optional author name)*
    - `BASE_PATH` = *(optional — only if mounted behind a reverse proxy at a sub-path, e.g. `/euchre-bot`)*
 3. **Start the server** with `npm start` (or `node server.js`) behind an HTTPS endpoint (TLS termination via your host, reverse proxy, or load balancer).
-4. **Verify health** by visiting `https://your-url/v1/health` and confirming `{"status":"ok","protocolVersion":"1.0",...}`.
-5. **Register in Bot Arena**: Paste `https://your-url` (without trailing `/v1/health`) into the [Bot Arena](https://nextsuit.org/bots) **Bot Registration** form and run the **Pipeline Tester** & **Compliance Suite**.
+4. **Verify health** by visiting `https://your-url/v1/health` and confirming `{"status":"ok","protocolVersion":"1.1",...}`.
+5. **Register in Bot Arena**: Paste `https://your-url` (without trailing `/v1/health`) into the [Bot Arena](https://nextsuit.org/arena/bots) **Bot Registration** form and run the **Pipeline Tester** & **Compliance Suite**.
 
 ---
 
@@ -204,7 +204,7 @@ src/baseline-bot/
 │   ├── rules.js         # Canonical 24-card deck (EGN order), bower rules, computeLegalActions()
 │   ├── codec.js         # Binary EB/ER + Compact JSON codecs
 │   ├── strategy.js      # Pluggable heuristic bot brain (replace with your AI!)
-│   └── monitor.js       # Example 5s RTT/timing logger + every-10th-game JSON snapshotter (optional)
+│   └── monitor.js       # Example 5s RTT/timing logger, 100-decision WS bandwidth logger & every-10th-game snapshotter (optional)
 ├── test/
 │   └── self-test.js     # Zero-dependency verification suite (HTTP + WSS Client Tunnel)
 ├── .env.example         # Environment variable reference
