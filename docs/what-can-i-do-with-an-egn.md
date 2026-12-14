@@ -27,6 +27,10 @@ Learn the basics and play Euchre against an AI. Review your hands and export gam
 Trickster Cards features nine favorite card games and connects players from around the globe, with Euchre EGN export support.
 - **Web:** [trickstercards.com](https://www.trickstercards.com)
 
+### Bower
+Play Euchre online. Get better with every hand. Climb the ranked leaderboards, challenge friends, or practice against bots. Use AI Analyzer to spot mistakes, improve your game, and see how much luck influenced the outcome.
+- **Web:** [bower.gg ↗](https://bower.gg/)
+
 ---
 
 ## 🛠️ Open-Source Tools in This Repository
