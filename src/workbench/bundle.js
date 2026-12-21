@@ -8955,7 +8955,7 @@ var EuchreNotation = (() => {
 
   // src/version.ts
   var SCHEMA_VERSION = "1.7";
-  var PACKAGE_VERSION = "1.7.3";
+  var PACKAGE_VERSION = "1.7.4";
   var VERSION = SCHEMA_VERSION;
   var SUPPORTED_SCHEMA_VERSION_RE = /^1\.[234567](?:\.\d+)?$/;
   function isSupportedSchemaVersion(version) {
@@ -9409,7 +9409,7 @@ var EuchreNotation = (() => {
 
   // src/generated/validators.ts
   var validateEgn = validate10;
-  var schema11 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[234567](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false }, "loner_requires_all_tricks": { "type": "boolean", "default": false, "description": "Loners must take all 5 tricks to score max points; losing even one trick results in a euchre." }, "super_euchre": { "type": "boolean", "default": false, "description": "If the defending team takes all 5 tricks, they score the same points as a loner march." }, "allow_low_no_trump": { "type": "boolean", "default": false, "description": "Allows an 'l' bid (Low No Trump), which plays like No Trump except 9s are high instead of Aces." }, "win_by_two": { "type": "boolean", "default": false, "description": "Game does not end until a team reaches winning_score and leads by at least two points. Ignored for non-winning-score games." }, "maker_must_take_one_more": { "type": "boolean", "default": false, "description": "The making team must take an additional trick (i.e. 4 instead of 3 in 5-trick games) to score 1 point; fewer tricks is a euchre." }, "dealer_bids_first": { "type": "boolean", "default": false, "description": "The dealer starts the bidding instead of seat 1 (left of dealer)." } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/upCard" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "upCard": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "description": "The turned-up card. A Benny (Joker) upcard is 'B' (always Spades) or 'Bs'/'Bh'/'Bd'/'Bc' when the dealer names the suit prior to looking at their hand. Every other occurrence of the Benny uses 'B'." }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
+  var schema11 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[234567](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false }, "loner_requires_all_tricks": { "type": "boolean", "default": false, "description": "Loners must take all 5 tricks to score max points; losing even one trick results in a euchre." }, "super_euchre": { "type": "boolean", "default": false, "description": "If the defending team takes all 5 tricks, they score the same points as a loner march." }, "allow_low_no_trump": { "type": "boolean", "default": false, "description": "Allows an 'l' bid (Low No Trump), which plays like No Trump except 9s are high instead of Aces." }, "win_by_two": { "type": "boolean", "default": false, "description": "Game does not end until a team reaches winning_score and leads by at least two points. Ignored for non-winning-score games." }, "maker_must_take_one_more": { "type": "boolean", "default": false, "description": "The making team must take an additional trick (i.e. 4 instead of 3 in 5-trick games) to score 1 point; fewer tricks is a euchre." }, "dealer_bids_first": { "type": "boolean", "default": false, "description": "The dealer starts the bidding instead of seat 1 (left of dealer)." } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/upCard" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "upCard": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "description": "The turned-up card. A Benny (Joker) upcard is 'B' (always Spades) or 'Bs'/'Bh'/'Bd'/'Bc' when the dealer names the suit prior to looking at their hand. Every other occurrence of the Benny uses 'B'." }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player sending the cards. Omit when cards come from the kitty." }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player receiving the cards. Omit when cards are sent to the kitty (e.g., observed go_under)." }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["cards"], "anyOf": [{ "required": ["sender"] }, { "required": ["receiver"] }] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
   var pattern0 = new RegExp("^1\\.[234567](?:\\.\\d+)?$", "u");
   var pattern1 = new RegExp("^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$", "u");
   var pattern2 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "u");
@@ -9459,7 +9459,7 @@ var EuchreNotation = (() => {
     validate11.errors = vErrors;
     return errors === 0;
   }
-  var schema16 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
+  var schema16 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player sending the cards. Omit when cards come from the kitty." }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player receiving the cards. Omit when cards are sent to the kitty (e.g., observed go_under)." }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["cards"], "anyOf": [{ "required": ["sender"] }, { "required": ["receiver"] }] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
   var pattern5 = new RegExp("^[0-9]+$", "u");
   function validate13(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
     let vErrors = null;
@@ -9598,14 +9598,68 @@ var EuchreNotation = (() => {
                                 for (let i1 = 0; i1 < len1; i1++) {
                                   let data8 = data7[i1];
                                   const _errs18 = errors;
+                                  const _errs20 = errors;
+                                  let valid4 = false;
+                                  const _errs21 = errors;
+                                  if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
+                                    let missing1;
+                                    if (data8.sender === void 0 && (missing1 = "sender")) {
+                                      const err0 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf/0/required", keyword: "required", params: { missingProperty: missing1 }, message: "must have required property '" + missing1 + "'" };
+                                      if (vErrors === null) {
+                                        vErrors = [err0];
+                                      } else {
+                                        vErrors.push(err0);
+                                      }
+                                      errors++;
+                                    }
+                                  }
+                                  var _valid0 = _errs21 === errors;
+                                  valid4 = valid4 || _valid0;
+                                  if (!valid4) {
+                                    const _errs22 = errors;
+                                    if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
+                                      let missing2;
+                                      if (data8.receiver === void 0 && (missing2 = "receiver")) {
+                                        const err1 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf/1/required", keyword: "required", params: { missingProperty: missing2 }, message: "must have required property '" + missing2 + "'" };
+                                        if (vErrors === null) {
+                                          vErrors = [err1];
+                                        } else {
+                                          vErrors.push(err1);
+                                        }
+                                        errors++;
+                                      }
+                                    }
+                                    var _valid0 = _errs22 === errors;
+                                    valid4 = valid4 || _valid0;
+                                  }
+                                  if (!valid4) {
+                                    const err2 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
+                                    if (vErrors === null) {
+                                      vErrors = [err2];
+                                    } else {
+                                      vErrors.push(err2);
+                                    }
+                                    errors++;
+                                    validate13.errors = vErrors;
+                                    return false;
+                                  } else {
+                                    errors = _errs20;
+                                    if (vErrors !== null) {
+                                      if (_errs20) {
+                                        vErrors.length = _errs20;
+                                      } else {
+                                        vErrors = null;
+                                      }
+                                    }
+                                  }
                                   if (errors === _errs18) {
                                     if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
-                                      let missing1;
-                                      if (data8.receiver === void 0 && (missing1 = "receiver") || data8.cards === void 0 && (missing1 = "cards")) {
-                                        validate13.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/required", keyword: "required", params: { missingProperty: missing1 }, message: "must have required property '" + missing1 + "'" }];
+                                      let missing3;
+                                      if (data8.cards === void 0 && (missing3 = "cards")) {
+                                        validate13.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/required", keyword: "required", params: { missingProperty: missing3 }, message: "must have required property '" + missing3 + "'" }];
                                         return false;
                                       } else {
-                                        const _errs20 = errors;
+                                        const _errs23 = errors;
                                         for (const key1 in data8) {
                                           if (!(key1 === "sender" || key1 === "receiver" || key1 === "cards")) {
                                             validate13.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" }];
@@ -9613,15 +9667,15 @@ var EuchreNotation = (() => {
                                             break;
                                           }
                                         }
-                                        if (_errs20 === errors) {
+                                        if (_errs23 === errors) {
                                           if (data8.sender !== void 0) {
                                             let data9 = data8.sender;
-                                            const _errs21 = errors;
+                                            const _errs24 = errors;
                                             if (!(typeof data9 == "number" && (!(data9 % 1) && !isNaN(data9)) && isFinite(data9))) {
                                               validate13.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/sender", schemaPath: "#/properties/cardExchanges/items/properties/sender/type", keyword: "type", params: { type: "integer" }, message: "must be integer" }];
                                               return false;
                                             }
-                                            if (errors === _errs21) {
+                                            if (errors === _errs24) {
                                               if (typeof data9 == "number" && isFinite(data9)) {
                                                 if (data9 > 9 || isNaN(data9)) {
                                                   validate13.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/sender", schemaPath: "#/properties/cardExchanges/items/properties/sender/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" }];
@@ -9634,19 +9688,19 @@ var EuchreNotation = (() => {
                                                 }
                                               }
                                             }
-                                            var valid4 = _errs21 === errors;
+                                            var valid5 = _errs24 === errors;
                                           } else {
-                                            var valid4 = true;
+                                            var valid5 = true;
                                           }
-                                          if (valid4) {
+                                          if (valid5) {
                                             if (data8.receiver !== void 0) {
                                               let data10 = data8.receiver;
-                                              const _errs23 = errors;
+                                              const _errs26 = errors;
                                               if (!(typeof data10 == "number" && (!(data10 % 1) && !isNaN(data10)) && isFinite(data10))) {
                                                 validate13.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/receiver", schemaPath: "#/properties/cardExchanges/items/properties/receiver/type", keyword: "type", params: { type: "integer" }, message: "must be integer" }];
                                                 return false;
                                               }
-                                              if (errors === _errs23) {
+                                              if (errors === _errs26) {
                                                 if (typeof data10 == "number" && isFinite(data10)) {
                                                   if (data10 > 9 || isNaN(data10)) {
                                                     validate13.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/receiver", schemaPath: "#/properties/cardExchanges/items/properties/receiver/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" }];
@@ -9659,20 +9713,20 @@ var EuchreNotation = (() => {
                                                   }
                                                 }
                                               }
-                                              var valid4 = _errs23 === errors;
+                                              var valid5 = _errs26 === errors;
                                             } else {
-                                              var valid4 = true;
+                                              var valid5 = true;
                                             }
-                                            if (valid4) {
+                                            if (valid5) {
                                               if (data8.cards !== void 0) {
-                                                const _errs25 = errors;
+                                                const _errs28 = errors;
                                                 if (!validate11(data8.cards, { instancePath: instancePath + "/cardExchanges/" + i1 + "/cards", parentData: data8, parentDataProperty: "cards", rootData })) {
                                                   vErrors = vErrors === null ? validate11.errors : vErrors.concat(validate11.errors);
                                                   errors = vErrors.length;
                                                 }
-                                                var valid4 = _errs25 === errors;
+                                                var valid5 = _errs28 === errors;
                                               } else {
-                                                var valid4 = true;
+                                                var valid5 = true;
                                               }
                                             }
                                           }
@@ -9701,30 +9755,30 @@ var EuchreNotation = (() => {
                         if (valid0) {
                           if (data.callAnnotations !== void 0) {
                             let data12 = data.callAnnotations;
-                            const _errs26 = errors;
-                            const _errs27 = errors;
-                            if (errors === _errs27) {
+                            const _errs29 = errors;
+                            const _errs30 = errors;
+                            if (errors === _errs30) {
                               if (data12 && typeof data12 == "object" && !Array.isArray(data12)) {
                                 for (const key2 in data12) {
-                                  const _errs29 = errors;
+                                  const _errs32 = errors;
                                   if (typeof key2 === "string") {
                                     if (!pattern5.test(key2)) {
-                                      const err0 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^[0-9]+$" }, message: 'must match pattern "^[0-9]+$"', propertyName: key2 };
+                                      const err3 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^[0-9]+$" }, message: 'must match pattern "^[0-9]+$"', propertyName: key2 };
                                       if (vErrors === null) {
-                                        vErrors = [err0];
+                                        vErrors = [err3];
                                       } else {
-                                        vErrors.push(err0);
+                                        vErrors.push(err3);
                                       }
                                       errors++;
                                     }
                                   }
-                                  var valid6 = _errs29 === errors;
-                                  if (!valid6) {
-                                    const err1 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames", keyword: "propertyNames", params: { propertyName: key2 }, message: "property name must be valid" };
+                                  var valid7 = _errs32 === errors;
+                                  if (!valid7) {
+                                    const err4 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames", keyword: "propertyNames", params: { propertyName: key2 }, message: "property name must be valid" };
                                     if (vErrors === null) {
-                                      vErrors = [err1];
+                                      vErrors = [err4];
                                     } else {
-                                      vErrors.push(err1);
+                                      vErrors.push(err4);
                                     }
                                     errors++;
                                     validate13.errors = vErrors;
@@ -9732,22 +9786,22 @@ var EuchreNotation = (() => {
                                     break;
                                   }
                                 }
-                                if (valid6) {
+                                if (valid7) {
                                   for (const key3 in data12) {
                                     let data13 = data12[key3];
-                                    const _errs31 = errors;
-                                    if (errors === _errs31) {
+                                    const _errs34 = errors;
+                                    if (errors === _errs34) {
                                       if (Array.isArray(data13)) {
                                         if (data13.length > 50) {
                                           validate13.errors = [{ instancePath: instancePath + "/callAnnotations/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/annotations/additionalProperties/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" }];
                                           return false;
                                         } else {
-                                          var valid8 = true;
+                                          var valid9 = true;
                                           const len2 = data13.length;
                                           for (let i2 = 0; i2 < len2; i2++) {
                                             let data14 = data13[i2];
-                                            const _errs33 = errors;
-                                            if (errors === _errs33) {
+                                            const _errs36 = errors;
+                                            if (errors === _errs36) {
                                               if (typeof data14 === "string") {
                                                 if (func3(data14) > 1024) {
                                                   validate13.errors = [{ instancePath: instancePath + "/callAnnotations/" + key3.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i2, schemaPath: "#/definitions/annotations/additionalProperties/items/maxLength", keyword: "maxLength", params: { limit: 1024 }, message: "must NOT have more than 1024 characters" }];
@@ -9758,8 +9812,8 @@ var EuchreNotation = (() => {
                                                 return false;
                                               }
                                             }
-                                            var valid8 = _errs33 === errors;
-                                            if (!valid8) {
+                                            var valid9 = _errs36 === errors;
+                                            if (!valid9) {
                                               break;
                                             }
                                           }
@@ -9769,8 +9823,8 @@ var EuchreNotation = (() => {
                                         return false;
                                       }
                                     }
-                                    var valid7 = _errs31 === errors;
-                                    if (!valid7) {
+                                    var valid8 = _errs34 === errors;
+                                    if (!valid8) {
                                       break;
                                     }
                                   }
@@ -9780,7 +9834,7 @@ var EuchreNotation = (() => {
                                 return false;
                               }
                             }
-                            var valid0 = _errs26 === errors;
+                            var valid0 = _errs29 === errors;
                           } else {
                             var valid0 = true;
                           }
@@ -11926,14 +11980,68 @@ var EuchreNotation = (() => {
                                 for (let i1 = 0; i1 < len1; i1++) {
                                   let data8 = data7[i1];
                                   const _errs18 = errors;
+                                  const _errs20 = errors;
+                                  let valid4 = false;
+                                  const _errs21 = errors;
+                                  if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
+                                    let missing1;
+                                    if (data8.sender === void 0 && (missing1 = "sender")) {
+                                      const err0 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf/0/required", keyword: "required", params: { missingProperty: missing1 }, message: "must have required property '" + missing1 + "'" };
+                                      if (vErrors === null) {
+                                        vErrors = [err0];
+                                      } else {
+                                        vErrors.push(err0);
+                                      }
+                                      errors++;
+                                    }
+                                  }
+                                  var _valid0 = _errs21 === errors;
+                                  valid4 = valid4 || _valid0;
+                                  if (!valid4) {
+                                    const _errs22 = errors;
+                                    if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
+                                      let missing2;
+                                      if (data8.receiver === void 0 && (missing2 = "receiver")) {
+                                        const err1 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf/1/required", keyword: "required", params: { missingProperty: missing2 }, message: "must have required property '" + missing2 + "'" };
+                                        if (vErrors === null) {
+                                          vErrors = [err1];
+                                        } else {
+                                          vErrors.push(err1);
+                                        }
+                                        errors++;
+                                      }
+                                    }
+                                    var _valid0 = _errs22 === errors;
+                                    valid4 = valid4 || _valid0;
+                                  }
+                                  if (!valid4) {
+                                    const err2 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
+                                    if (vErrors === null) {
+                                      vErrors = [err2];
+                                    } else {
+                                      vErrors.push(err2);
+                                    }
+                                    errors++;
+                                    validate26.errors = vErrors;
+                                    return false;
+                                  } else {
+                                    errors = _errs20;
+                                    if (vErrors !== null) {
+                                      if (_errs20) {
+                                        vErrors.length = _errs20;
+                                      } else {
+                                        vErrors = null;
+                                      }
+                                    }
+                                  }
                                   if (errors === _errs18) {
                                     if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
-                                      let missing1;
-                                      if (data8.receiver === void 0 && (missing1 = "receiver") || data8.cards === void 0 && (missing1 = "cards")) {
-                                        validate26.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/required", keyword: "required", params: { missingProperty: missing1 }, message: "must have required property '" + missing1 + "'" }];
+                                      let missing3;
+                                      if (data8.cards === void 0 && (missing3 = "cards")) {
+                                        validate26.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/required", keyword: "required", params: { missingProperty: missing3 }, message: "must have required property '" + missing3 + "'" }];
                                         return false;
                                       } else {
-                                        const _errs20 = errors;
+                                        const _errs23 = errors;
                                         for (const key1 in data8) {
                                           if (!(key1 === "sender" || key1 === "receiver" || key1 === "cards")) {
                                             validate26.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" }];
@@ -11941,15 +12049,15 @@ var EuchreNotation = (() => {
                                             break;
                                           }
                                         }
-                                        if (_errs20 === errors) {
+                                        if (_errs23 === errors) {
                                           if (data8.sender !== void 0) {
                                             let data9 = data8.sender;
-                                            const _errs21 = errors;
+                                            const _errs24 = errors;
                                             if (!(typeof data9 == "number" && (!(data9 % 1) && !isNaN(data9)) && isFinite(data9))) {
                                               validate26.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/sender", schemaPath: "#/properties/cardExchanges/items/properties/sender/type", keyword: "type", params: { type: "integer" }, message: "must be integer" }];
                                               return false;
                                             }
-                                            if (errors === _errs21) {
+                                            if (errors === _errs24) {
                                               if (typeof data9 == "number" && isFinite(data9)) {
                                                 if (data9 > 9 || isNaN(data9)) {
                                                   validate26.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/sender", schemaPath: "#/properties/cardExchanges/items/properties/sender/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" }];
@@ -11962,19 +12070,19 @@ var EuchreNotation = (() => {
                                                 }
                                               }
                                             }
-                                            var valid4 = _errs21 === errors;
+                                            var valid5 = _errs24 === errors;
                                           } else {
-                                            var valid4 = true;
+                                            var valid5 = true;
                                           }
-                                          if (valid4) {
+                                          if (valid5) {
                                             if (data8.receiver !== void 0) {
                                               let data10 = data8.receiver;
-                                              const _errs23 = errors;
+                                              const _errs26 = errors;
                                               if (!(typeof data10 == "number" && (!(data10 % 1) && !isNaN(data10)) && isFinite(data10))) {
                                                 validate26.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/receiver", schemaPath: "#/properties/cardExchanges/items/properties/receiver/type", keyword: "type", params: { type: "integer" }, message: "must be integer" }];
                                                 return false;
                                               }
-                                              if (errors === _errs23) {
+                                              if (errors === _errs26) {
                                                 if (typeof data10 == "number" && isFinite(data10)) {
                                                   if (data10 > 9 || isNaN(data10)) {
                                                     validate26.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/receiver", schemaPath: "#/properties/cardExchanges/items/properties/receiver/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" }];
@@ -11987,20 +12095,20 @@ var EuchreNotation = (() => {
                                                   }
                                                 }
                                               }
-                                              var valid4 = _errs23 === errors;
+                                              var valid5 = _errs26 === errors;
                                             } else {
-                                              var valid4 = true;
+                                              var valid5 = true;
                                             }
-                                            if (valid4) {
+                                            if (valid5) {
                                               if (data8.cards !== void 0) {
-                                                const _errs25 = errors;
+                                                const _errs28 = errors;
                                                 if (!validate24(data8.cards, { instancePath: instancePath + "/cardExchanges/" + i1 + "/cards", parentData: data8, parentDataProperty: "cards", rootData })) {
                                                   vErrors = vErrors === null ? validate24.errors : vErrors.concat(validate24.errors);
                                                   errors = vErrors.length;
                                                 }
-                                                var valid4 = _errs25 === errors;
+                                                var valid5 = _errs28 === errors;
                                               } else {
-                                                var valid4 = true;
+                                                var valid5 = true;
                                               }
                                             }
                                           }
@@ -12029,30 +12137,30 @@ var EuchreNotation = (() => {
                         if (valid0) {
                           if (data.callAnnotations !== void 0) {
                             let data12 = data.callAnnotations;
-                            const _errs26 = errors;
-                            const _errs27 = errors;
-                            if (errors === _errs27) {
+                            const _errs29 = errors;
+                            const _errs30 = errors;
+                            if (errors === _errs30) {
                               if (data12 && typeof data12 == "object" && !Array.isArray(data12)) {
                                 for (const key2 in data12) {
-                                  const _errs29 = errors;
+                                  const _errs32 = errors;
                                   if (typeof key2 === "string") {
                                     if (!pattern5.test(key2)) {
-                                      const err0 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^[0-9]+$" }, message: 'must match pattern "^[0-9]+$"', propertyName: key2 };
+                                      const err3 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^[0-9]+$" }, message: 'must match pattern "^[0-9]+$"', propertyName: key2 };
                                       if (vErrors === null) {
-                                        vErrors = [err0];
+                                        vErrors = [err3];
                                       } else {
-                                        vErrors.push(err0);
+                                        vErrors.push(err3);
                                       }
                                       errors++;
                                     }
                                   }
-                                  var valid6 = _errs29 === errors;
-                                  if (!valid6) {
-                                    const err1 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames", keyword: "propertyNames", params: { propertyName: key2 }, message: "property name must be valid" };
+                                  var valid7 = _errs32 === errors;
+                                  if (!valid7) {
+                                    const err4 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames", keyword: "propertyNames", params: { propertyName: key2 }, message: "property name must be valid" };
                                     if (vErrors === null) {
-                                      vErrors = [err1];
+                                      vErrors = [err4];
                                     } else {
-                                      vErrors.push(err1);
+                                      vErrors.push(err4);
                                     }
                                     errors++;
                                     validate26.errors = vErrors;
@@ -12060,22 +12168,22 @@ var EuchreNotation = (() => {
                                     break;
                                   }
                                 }
-                                if (valid6) {
+                                if (valid7) {
                                   for (const key3 in data12) {
                                     let data13 = data12[key3];
-                                    const _errs31 = errors;
-                                    if (errors === _errs31) {
+                                    const _errs34 = errors;
+                                    if (errors === _errs34) {
                                       if (Array.isArray(data13)) {
                                         if (data13.length > 50) {
                                           validate26.errors = [{ instancePath: instancePath + "/callAnnotations/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/annotations/additionalProperties/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" }];
                                           return false;
                                         } else {
-                                          var valid8 = true;
+                                          var valid9 = true;
                                           const len2 = data13.length;
                                           for (let i2 = 0; i2 < len2; i2++) {
                                             let data14 = data13[i2];
-                                            const _errs33 = errors;
-                                            if (errors === _errs33) {
+                                            const _errs36 = errors;
+                                            if (errors === _errs36) {
                                               if (typeof data14 === "string") {
                                                 if (func3(data14) > 1024) {
                                                   validate26.errors = [{ instancePath: instancePath + "/callAnnotations/" + key3.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i2, schemaPath: "#/definitions/annotations/additionalProperties/items/maxLength", keyword: "maxLength", params: { limit: 1024 }, message: "must NOT have more than 1024 characters" }];
@@ -12086,8 +12194,8 @@ var EuchreNotation = (() => {
                                                 return false;
                                               }
                                             }
-                                            var valid8 = _errs33 === errors;
-                                            if (!valid8) {
+                                            var valid9 = _errs36 === errors;
+                                            if (!valid9) {
                                               break;
                                             }
                                           }
@@ -12097,8 +12205,8 @@ var EuchreNotation = (() => {
                                         return false;
                                       }
                                     }
-                                    var valid7 = _errs31 === errors;
-                                    if (!valid7) {
+                                    var valid8 = _errs34 === errors;
+                                    if (!valid8) {
                                       break;
                                     }
                                   }
@@ -12108,7 +12216,7 @@ var EuchreNotation = (() => {
                                 return false;
                               }
                             }
-                            var valid0 = _errs26 === errors;
+                            var valid0 = _errs29 === errors;
                           } else {
                             var valid0 = true;
                           }
@@ -14101,7 +14209,7 @@ var EuchreNotation = (() => {
   var func0 = require_equal().default;
   var formats02 = require_formats().fullFormats["date-time"];
   var formats22 = require_formats().fullFormats.date;
-  var schema12 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[234567](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false }, "loner_requires_all_tricks": { "type": "boolean", "default": false, "description": "Loners must take all 5 tricks to score max points; losing even one trick results in a euchre." }, "super_euchre": { "type": "boolean", "default": false, "description": "If the defending team takes all 5 tricks, they score the same points as a loner march." }, "allow_low_no_trump": { "type": "boolean", "default": false, "description": "Allows an 'l' bid (Low No Trump), which plays like No Trump except 9s are high instead of Aces." }, "win_by_two": { "type": "boolean", "default": false, "description": "Game does not end until a team reaches winning_score and leads by at least two points. Ignored for non-winning-score games." }, "maker_must_take_one_more": { "type": "boolean", "default": false, "description": "The making team must take an additional trick (i.e. 4 instead of 3 in 5-trick games) to score 1 point; fewer tricks is a euchre." }, "dealer_bids_first": { "type": "boolean", "default": false, "description": "The dealer starts the bidding instead of seat 1 (left of dealer)." } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/upCard" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "upCard": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "description": "The turned-up card. A Benny (Joker) upcard is 'B' (always Spades) or 'Bs'/'Bh'/'Bd'/'Bc' when the dealer names the suit prior to looking at their hand. Every other occurrence of the Benny uses 'B'." }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
+  var schema12 = { "$schema": "http://json-schema.org/draft-07/schema#", "title": "Euchre Game Notation (EGN)", "description": "JSON Schema for validating Euchre Game Notation (.egn) files.", "type": "object", "additionalProperties": false, "properties": { "fileType": { "type": "string", "const": "Euchre Game Notation" }, "version": { "type": "string", "pattern": "^1\\.[234567](?:\\.\\d+)?$" }, "metadata": { "type": "object", "additionalProperties": false, "properties": { "gameId": { "type": "string", "maxLength": 64 }, "title": { "type": "string", "maxLength": 128 }, "description": { "type": "string", "maxLength": 1024 }, "players": { "type": "array", "items": { "oneOf": [{ "type": "string", "maxLength": 64 }, { "$ref": "#/definitions/player" }] }, "maxItems": 10, "description": "Array of player names, starting with Player 0 and proceeding clockwise." }, "teamNames": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "minItems": 2, "maxItems": 2, "description": "Optional team names for the two partnerships. [Team 0/2 Name, Team 1/3 Name]." }, "initialScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Initial team scores. [Team 0/2 Score, Team 1/3 Score]." }, "finalScore": { "type": "array", "items": { "type": "integer" }, "maxItems": 2, "description": "Optional final team scores. [Team 0/2 Score, Team 1/3 Score]." }, "date": { "type": "string", "maxLength": 64, "anyOf": [{ "format": "date-time" }, { "format": "date" }, { "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?$" }], "description": "Date and time when the game was played." }, "ruleset": { "type": "object", "additionalProperties": false, "properties": { "std": { "type": "boolean", "default": true }, "min_rank": { "type": "integer", "default": 9 }, "winning_score": { "type": "integer", "minimum": 0, "default": 10, "description": "The target score to win the game. A value of 0 means there is no winning score." }, "num_deals": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of deals to play. A value of 0 (or omitting the field) means there is no deal limit. If both num_deals and winning_score are non-zero, the game ends when either limit is reached." }, "canadian": { "type": "boolean", "default": false }, "loner_lead": { "type": "string", "enum": ["LEFT_OF_DEALER", "LEFT_OF_LONER"], "default": "LEFT_OF_DEALER" }, "loner_march_score": { "type": "integer", "default": 4 }, "loner_euchred_score": { "type": "integer", "default": 2 }, "defend_alone": { "type": "boolean", "default": false }, "farmers": { "type": "boolean", "default": false }, "partners_best": { "type": "boolean", "default": false }, "go_under": { "type": "boolean", "default": false }, "joker": { "type": "boolean", "default": false }, "num_players": { "type": "integer", "default": 4 }, "allow_no_trump": { "type": "boolean", "default": false }, "fast_break": { "type": "boolean", "default": false }, "four_trick_tokens": { "type": "boolean", "default": false }, "loner_requires_all_tricks": { "type": "boolean", "default": false, "description": "Loners must take all 5 tricks to score max points; losing even one trick results in a euchre." }, "super_euchre": { "type": "boolean", "default": false, "description": "If the defending team takes all 5 tricks, they score the same points as a loner march." }, "allow_low_no_trump": { "type": "boolean", "default": false, "description": "Allows an 'l' bid (Low No Trump), which plays like No Trump except 9s are high instead of Aces." }, "win_by_two": { "type": "boolean", "default": false, "description": "Game does not end until a team reaches winning_score and leads by at least two points. Ignored for non-winning-score games." }, "maker_must_take_one_more": { "type": "boolean", "default": false, "description": "The making team must take an additional trick (i.e. 4 instead of 3 in 5-trick games) to score 1 point; fewer tricks is a euchre." }, "dealer_bids_first": { "type": "boolean", "default": false, "description": "The dealer starts the bidding instead of seat 1 (left of dealer)." } }, "allOf": [{ "not": { "required": ["winning_score", "num_deals"] } }, { "anyOf": [{ "not": { "properties": { "winning_score": { "const": 0 } }, "required": ["winning_score"] } }, { "properties": { "num_deals": { "type": "integer", "minimum": 1 } }, "required": ["num_deals"] }] }] } }, "required": ["players", "initialScore"] }, "deals": { "type": "array", "maxItems": 100, "items": { "oneOf": [{ "type": "object", "additionalProperties": false, "properties": { "dealNumber": { "type": "integer", "minimum": 0 }, "initialState": { "type": "object", "additionalProperties": false, "properties": { "dealer": { "type": "integer", "minimum": 0, "maximum": 9 }, "upCard": { "$ref": "#/definitions/upCard" }, "playerCards": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } } }, "required": ["dealer", "upCard"] }, "phases": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } }, "alternativeLines": { "type": "array", "maxItems": 50, "items": { "$ref": "#/definitions/alternativeLine" }, "description": "Analysis-only content that should be stripped for baseline hashing." } }, "required": ["dealNumber", "initialState", "phases"] }, { "type": "string", "pattern": "^[A-Za-z0-9+/_-]*={0,2}$" }] } } }, "required": ["fileType", "version", "metadata", "deals"], "definitions": { "card": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB])$" }, "upCard": { "type": "string", "pattern": "^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "description": "The turned-up card. A Benny (Joker) upcard is 'B' (always Spades) or 'Bs'/'Bh'/'Bd'/'Bc' when the dealer names the suit prior to looking at their hand. Every other occurrence of the Benny uses 'B'." }, "cardList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/card" } }, "biddingPhase": { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player sending the cards. Omit when cards come from the kitty." }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player receiving the cards. Omit when cards are sent to the kitty (e.g., observed go_under)." }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["cards"], "anyOf": [{ "required": ["sender"] }, { "required": ["receiver"] }] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "trickPlayPhase": { "type": "object", "additionalProperties": false, "required": ["type", "tricks"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "TRICK_PLAY" }, "tricks": { "type": "array", "maxItems": 10, "items": { "$ref": "#/definitions/cardList" } }, "isAlone": { "type": "boolean", "default": false }, "playAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } }, "alternativeLine": { "type": "object", "additionalProperties": false, "required": ["branchIndex", "phases"], "properties": { "branchIndex": { "type": "integer", "minimum": 0 }, "phases": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/definitions/biddingPhase" }, { "$ref": "#/definitions/trickPlayPhase" }] } } } }, "annotations": { "type": "object", "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 1024 } }, "propertyNames": { "pattern": "^[0-9]+$" } }, "player": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 64 }, "playerIds": { "type": "array", "minItems": 0, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "id": { "type": "string", "maxLength": 64 }, "source": { "type": "string", "maxLength": 64 } }, "required": ["id", "source"] } } }, "required": ["name"] } } };
   var pattern22 = new RegExp("^1\\.[234567](?:\\.\\d+)?$", "u");
   var pattern4 = new RegExp("^([78N9TJQKAX][SsHhCcDdxtngh]|[LRB]|B[shdc])$", "u");
   var pattern9 = new RegExp("^[A-Za-z0-9+/_-]*={0,2}$", "u");
@@ -14147,7 +14255,7 @@ var EuchreNotation = (() => {
     validate12.errors = vErrors;
     return errors === 0;
   }
-  var schema17 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9 }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9 }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["receiver", "cards"] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
+  var schema17 = { "type": "object", "additionalProperties": false, "required": ["type", "calls"], "properties": { "phaseNumber": { "type": "integer" }, "type": { "const": "EUCHRE_BIDDING" }, "calls": { "type": "array", "maxItems": 16, "items": { "type": "string", "enum": ["Pass", "Order", "p", "o", "s", "h", "d", "c", "n", "l", "x"] } }, "isAlone": { "type": "boolean", "default": false }, "aloneDefender": { "type": "integer", "description": "Seat index of the player defending alone against a loner, or -1 if no one is defending alone. Only relevant when the ruleset has defend_alone: true and isAlone is true." }, "discard": { "$ref": "#/definitions/card" }, "cardExchanges": { "type": "array", "maxItems": 4, "items": { "type": "object", "additionalProperties": false, "properties": { "sender": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player sending the cards. Omit when cards come from the kitty." }, "receiver": { "type": "integer", "minimum": 0, "maximum": 9, "description": "Seat index of the player receiving the cards. Omit when cards are sent to the kitty (e.g., observed go_under)." }, "cards": { "$ref": "#/definitions/cardList" } }, "required": ["cards"], "anyOf": [{ "required": ["sender"] }, { "required": ["receiver"] }] } }, "callAnnotations": { "$ref": "#/definitions/annotations", "description": "Analysis-only content that should be stripped for baseline hashing." } } };
   var pattern72 = new RegExp("^[0-9]+$", "u");
   function validate14(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
     let vErrors = null;
@@ -14286,14 +14394,68 @@ var EuchreNotation = (() => {
                                 for (let i1 = 0; i1 < len1; i1++) {
                                   let data8 = data7[i1];
                                   const _errs18 = errors;
+                                  const _errs20 = errors;
+                                  let valid4 = false;
+                                  const _errs21 = errors;
+                                  if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
+                                    let missing1;
+                                    if (data8.sender === void 0 && (missing1 = "sender")) {
+                                      const err0 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf/0/required", keyword: "required", params: { missingProperty: missing1 }, message: "must have required property '" + missing1 + "'" };
+                                      if (vErrors === null) {
+                                        vErrors = [err0];
+                                      } else {
+                                        vErrors.push(err0);
+                                      }
+                                      errors++;
+                                    }
+                                  }
+                                  var _valid0 = _errs21 === errors;
+                                  valid4 = valid4 || _valid0;
+                                  if (!valid4) {
+                                    const _errs22 = errors;
+                                    if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
+                                      let missing2;
+                                      if (data8.receiver === void 0 && (missing2 = "receiver")) {
+                                        const err1 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf/1/required", keyword: "required", params: { missingProperty: missing2 }, message: "must have required property '" + missing2 + "'" };
+                                        if (vErrors === null) {
+                                          vErrors = [err1];
+                                        } else {
+                                          vErrors.push(err1);
+                                        }
+                                        errors++;
+                                      }
+                                    }
+                                    var _valid0 = _errs22 === errors;
+                                    valid4 = valid4 || _valid0;
+                                  }
+                                  if (!valid4) {
+                                    const err2 = { instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
+                                    if (vErrors === null) {
+                                      vErrors = [err2];
+                                    } else {
+                                      vErrors.push(err2);
+                                    }
+                                    errors++;
+                                    validate14.errors = vErrors;
+                                    return false;
+                                  } else {
+                                    errors = _errs20;
+                                    if (vErrors !== null) {
+                                      if (_errs20) {
+                                        vErrors.length = _errs20;
+                                      } else {
+                                        vErrors = null;
+                                      }
+                                    }
+                                  }
                                   if (errors === _errs18) {
                                     if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
-                                      let missing1;
-                                      if (data8.receiver === void 0 && (missing1 = "receiver") || data8.cards === void 0 && (missing1 = "cards")) {
-                                        validate14.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/required", keyword: "required", params: { missingProperty: missing1 }, message: "must have required property '" + missing1 + "'" }];
+                                      let missing3;
+                                      if (data8.cards === void 0 && (missing3 = "cards")) {
+                                        validate14.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/required", keyword: "required", params: { missingProperty: missing3 }, message: "must have required property '" + missing3 + "'" }];
                                         return false;
                                       } else {
-                                        const _errs20 = errors;
+                                        const _errs23 = errors;
                                         for (const key1 in data8) {
                                           if (!(key1 === "sender" || key1 === "receiver" || key1 === "cards")) {
                                             validate14.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1, schemaPath: "#/properties/cardExchanges/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" }];
@@ -14301,15 +14463,15 @@ var EuchreNotation = (() => {
                                             break;
                                           }
                                         }
-                                        if (_errs20 === errors) {
+                                        if (_errs23 === errors) {
                                           if (data8.sender !== void 0) {
                                             let data9 = data8.sender;
-                                            const _errs21 = errors;
+                                            const _errs24 = errors;
                                             if (!(typeof data9 == "number" && (!(data9 % 1) && !isNaN(data9)) && isFinite(data9))) {
                                               validate14.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/sender", schemaPath: "#/properties/cardExchanges/items/properties/sender/type", keyword: "type", params: { type: "integer" }, message: "must be integer" }];
                                               return false;
                                             }
-                                            if (errors === _errs21) {
+                                            if (errors === _errs24) {
                                               if (typeof data9 == "number" && isFinite(data9)) {
                                                 if (data9 > 9 || isNaN(data9)) {
                                                   validate14.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/sender", schemaPath: "#/properties/cardExchanges/items/properties/sender/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" }];
@@ -14322,19 +14484,19 @@ var EuchreNotation = (() => {
                                                 }
                                               }
                                             }
-                                            var valid4 = _errs21 === errors;
+                                            var valid5 = _errs24 === errors;
                                           } else {
-                                            var valid4 = true;
+                                            var valid5 = true;
                                           }
-                                          if (valid4) {
+                                          if (valid5) {
                                             if (data8.receiver !== void 0) {
                                               let data10 = data8.receiver;
-                                              const _errs23 = errors;
+                                              const _errs26 = errors;
                                               if (!(typeof data10 == "number" && (!(data10 % 1) && !isNaN(data10)) && isFinite(data10))) {
                                                 validate14.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/receiver", schemaPath: "#/properties/cardExchanges/items/properties/receiver/type", keyword: "type", params: { type: "integer" }, message: "must be integer" }];
                                                 return false;
                                               }
-                                              if (errors === _errs23) {
+                                              if (errors === _errs26) {
                                                 if (typeof data10 == "number" && isFinite(data10)) {
                                                   if (data10 > 9 || isNaN(data10)) {
                                                     validate14.errors = [{ instancePath: instancePath + "/cardExchanges/" + i1 + "/receiver", schemaPath: "#/properties/cardExchanges/items/properties/receiver/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9 }, message: "must be <= 9" }];
@@ -14347,20 +14509,20 @@ var EuchreNotation = (() => {
                                                   }
                                                 }
                                               }
-                                              var valid4 = _errs23 === errors;
+                                              var valid5 = _errs26 === errors;
                                             } else {
-                                              var valid4 = true;
+                                              var valid5 = true;
                                             }
-                                            if (valid4) {
+                                            if (valid5) {
                                               if (data8.cards !== void 0) {
-                                                const _errs25 = errors;
+                                                const _errs28 = errors;
                                                 if (!validate12(data8.cards, { instancePath: instancePath + "/cardExchanges/" + i1 + "/cards", parentData: data8, parentDataProperty: "cards", rootData })) {
                                                   vErrors = vErrors === null ? validate12.errors : vErrors.concat(validate12.errors);
                                                   errors = vErrors.length;
                                                 }
-                                                var valid4 = _errs25 === errors;
+                                                var valid5 = _errs28 === errors;
                                               } else {
-                                                var valid4 = true;
+                                                var valid5 = true;
                                               }
                                             }
                                           }
@@ -14389,30 +14551,30 @@ var EuchreNotation = (() => {
                         if (valid0) {
                           if (data.callAnnotations !== void 0) {
                             let data12 = data.callAnnotations;
-                            const _errs26 = errors;
-                            const _errs27 = errors;
-                            if (errors === _errs27) {
+                            const _errs29 = errors;
+                            const _errs30 = errors;
+                            if (errors === _errs30) {
                               if (data12 && typeof data12 == "object" && !Array.isArray(data12)) {
                                 for (const key2 in data12) {
-                                  const _errs29 = errors;
+                                  const _errs32 = errors;
                                   if (typeof key2 === "string") {
                                     if (!pattern72.test(key2)) {
-                                      const err0 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^[0-9]+$" }, message: 'must match pattern "^[0-9]+$"', propertyName: key2 };
+                                      const err3 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^[0-9]+$" }, message: 'must match pattern "^[0-9]+$"', propertyName: key2 };
                                       if (vErrors === null) {
-                                        vErrors = [err0];
+                                        vErrors = [err3];
                                       } else {
-                                        vErrors.push(err0);
+                                        vErrors.push(err3);
                                       }
                                       errors++;
                                     }
                                   }
-                                  var valid6 = _errs29 === errors;
-                                  if (!valid6) {
-                                    const err1 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames", keyword: "propertyNames", params: { propertyName: key2 }, message: "property name must be valid" };
+                                  var valid7 = _errs32 === errors;
+                                  if (!valid7) {
+                                    const err4 = { instancePath: instancePath + "/callAnnotations", schemaPath: "#/definitions/annotations/propertyNames", keyword: "propertyNames", params: { propertyName: key2 }, message: "property name must be valid" };
                                     if (vErrors === null) {
-                                      vErrors = [err1];
+                                      vErrors = [err4];
                                     } else {
-                                      vErrors.push(err1);
+                                      vErrors.push(err4);
                                     }
                                     errors++;
                                     validate14.errors = vErrors;
@@ -14420,22 +14582,22 @@ var EuchreNotation = (() => {
                                     break;
                                   }
                                 }
-                                if (valid6) {
+                                if (valid7) {
                                   for (const key3 in data12) {
                                     let data13 = data12[key3];
-                                    const _errs31 = errors;
-                                    if (errors === _errs31) {
+                                    const _errs34 = errors;
+                                    if (errors === _errs34) {
                                       if (Array.isArray(data13)) {
                                         if (data13.length > 50) {
                                           validate14.errors = [{ instancePath: instancePath + "/callAnnotations/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/annotations/additionalProperties/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" }];
                                           return false;
                                         } else {
-                                          var valid8 = true;
+                                          var valid9 = true;
                                           const len2 = data13.length;
                                           for (let i2 = 0; i2 < len2; i2++) {
                                             let data14 = data13[i2];
-                                            const _errs33 = errors;
-                                            if (errors === _errs33) {
+                                            const _errs36 = errors;
+                                            if (errors === _errs36) {
                                               if (typeof data14 === "string") {
                                                 if (func22(data14) > 1024) {
                                                   validate14.errors = [{ instancePath: instancePath + "/callAnnotations/" + key3.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i2, schemaPath: "#/definitions/annotations/additionalProperties/items/maxLength", keyword: "maxLength", params: { limit: 1024 }, message: "must NOT have more than 1024 characters" }];
@@ -14446,8 +14608,8 @@ var EuchreNotation = (() => {
                                                 return false;
                                               }
                                             }
-                                            var valid8 = _errs33 === errors;
-                                            if (!valid8) {
+                                            var valid9 = _errs36 === errors;
+                                            if (!valid9) {
                                               break;
                                             }
                                           }
@@ -14457,8 +14619,8 @@ var EuchreNotation = (() => {
                                         return false;
                                       }
                                     }
-                                    var valid7 = _errs31 === errors;
-                                    if (!valid7) {
+                                    var valid8 = _errs34 === errors;
+                                    if (!valid8) {
                                       break;
                                     }
                                   }
@@ -14468,7 +14630,7 @@ var EuchreNotation = (() => {
                                 return false;
                               }
                             }
-                            var valid0 = _errs26 === errors;
+                            var valid0 = _errs29 === errors;
                           } else {
                             var valid0 = true;
                           }

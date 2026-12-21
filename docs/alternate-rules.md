@@ -66,7 +66,10 @@ Also known as **"Call for Best"**. When a player calls a loner, this rule allows
 
 ## `go_under` (boolean)
 **Default:** `false`
-Also known as **"Bottoms"**. If a player holds a remarkably poor hand (e.g., three 9s and 10s, or no face cards), they may swap three cards with the kitty cards. This action is recorded in the `EUCHRE_BIDDING` phase using the `cardExchanges` array if known.
+Also known as **"Bottoms"**. If a player holds a remarkably poor hand (e.g., three 9s and 10s, or no face cards), they may swap three cards with the kitty cards. This action is recorded in the `EUCHRE_BIDDING` phase using the `cardExchanges` array if known:
+* **Observed swap (player → kitty only):** Set `sender` to the player's seat and omit `receiver` (e.g., `{ "sender": 1, "cards": ["9s", "9c", "Ts"] }`).
+* **Known kitty pickup (kitty → player):** Set `receiver` to the player's seat and omit `sender` (e.g., `{ "receiver": 1, "cards": ["As", "Kd", "Jh"] }`).
+* **Player-to-player swap (e.g., `partners_best`):** Set both `sender` and `receiver`. At least one of `sender` or `receiver` is required on every `cardExchanges` entry.
 
 ## `joker` (boolean)
 **Default:** `false`

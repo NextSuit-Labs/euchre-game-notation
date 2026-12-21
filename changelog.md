@@ -4,6 +4,14 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.4] - 2026-12-21
+### Added & Improved
+- **Optional `receiver` on `cardExchanges` (Non-Breaking Schema Relaxation)**:
+  - Updated `schemas/egn-schema-v1.json`, `src/types.ts` (`CardExchange.receiver?: number`), `docs/alternate-rules.md`, and regenerated AOT validators so `cardExchanges` requires `cards` plus at least one of `sender` or `receiver` (`anyOf`), matching `schemas/egn-expanded.proto`.
+  - Enables observed `go_under` (Bottoms) swaps where only the cards sent by a player to the kitty are known (`{ sender, cards }`), alongside kitty → player (`{ receiver, cards }`) and player → player (`{ sender, receiver, cards }`) exchanges.
+- **Supported Apps Documentation**:
+  - Added **Bower** (`bower.gg`) to [docs/what-can-i-do-with-an-egn.md](docs/what-can-i-do-with-an-egn.md) and root `README.md`.
+
 ## [1.7.3] - 2026-12-13
 ### Added & Improved
 - **Bot Arena Wire Efficiency & `nextsuit-bridge.cjs` v3 (`permessage-deflate`)**:

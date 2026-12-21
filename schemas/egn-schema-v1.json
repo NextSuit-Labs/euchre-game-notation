@@ -396,20 +396,33 @@
               "sender": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9
+                "maximum": 9,
+                "description": "Seat index of the player sending the cards. Omit when cards come from the kitty."
               },
               "receiver": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9
+                "maximum": 9,
+                "description": "Seat index of the player receiving the cards. Omit when cards are sent to the kitty (e.g., observed go_under)."
               },
               "cards": {
                 "$ref": "#/definitions/cardList"
               }
             },
             "required": [
-              "receiver",
               "cards"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "sender"
+                ]
+              },
+              {
+                "required": [
+                  "receiver"
+                ]
+              }
             ]
           }
         },

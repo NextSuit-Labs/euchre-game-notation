@@ -839,6 +839,26 @@ describe("EgnDeal Bitpacker", () => {
     });
   });
 
+  describe("CardExchange sender/receiver optionality (go_under / kitty swaps)", () => {
+    it("should accept sender-only (to kitty), receiver-only (from kitty), and sender+receiver exchanges", () => {
+      const data = JSON.parse(JSON.stringify(validMockData));
+      data.metadata.ruleset = { go_under: true };
+      data.deals[0].phases[0].cardExchanges = [
+        { sender: 1, cards: ["9s", "9c", "Ts"] },
+        { receiver: 1, cards: ["As", "Kd", "Jh"] },
+        { sender: 2, receiver: 0, cards: ["Ac"] },
+      ];
+      expect(validateEgn(data).isValid).toBe(true);
+    });
+
+    it("should reject a cardExchange with neither sender nor receiver", () => {
+      const data = JSON.parse(JSON.stringify(validMockData));
+      data.metadata.ruleset = { go_under: true };
+      data.deals[0].phases[0].cardExchanges = [{ cards: ["9s", "9c", "Ts"] }];
+      expect(validateEgn(data).isValid).toBe(false);
+    });
+  });
+
   describe("CSP Safety (no unsafe-eval / new Function)", () => {
     it("validates successfully when Function constructor throws EvalError", () => {
       const originalFunction = global.Function;

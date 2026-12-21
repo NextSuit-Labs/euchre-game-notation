@@ -33,9 +33,9 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.7.3`
+- **Current npm package:** `1.7.4`
 - **Schema family:** `1.7` (EGN) / `1.3` (EMN)
-- **Highlights:** Upgraded **`nextsuit-bridge.cjs` to v3** (`X-Arena-Bridge-Version: 3`) with RFC 7692 WebSocket `permessage-deflate` compression (4 MB deflate-bomb guard) and aggregated **WS bytes-per-decision** logging (every 100 decisions); updated the Bot Arena protocol spec and docs for single-decision negotiated binary/compact encoding, 4-second tunnel reconnect grace, continuous Rated Play, and normalized OpenSkill display.
+- **Highlights:** Relaxed `cardExchanges` in EGN Schema v1.7 so `receiver` is optional (supporting sender-only player → kitty exchanges for observed `go_under` swaps, requiring at least one of `sender` or `receiver`); added **Bower** (`bower.gg`) to [What Can I Do With an EGN?](docs/what-can-i-do-with-an-egn.md); includes **`nextsuit-bridge.cjs` v3** (`permessage-deflate` & WS bytes-per-decision logging).
 
 See [changelog.md](changelog.md) for full release details.
 

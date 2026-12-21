@@ -85,7 +85,7 @@ export interface InitialState {
 
 export interface CardExchange {
   sender?: number;
-  receiver: number;
+  receiver?: number;
   cards: Card[];
 }
 
