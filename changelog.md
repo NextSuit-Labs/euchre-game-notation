@@ -4,6 +4,12 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.5] - 2026-12-21
+### Added & Improved
+- **Bot Arena Programmatic Self-Pause (`POST /api/bot-arena/bots/:id/self-pause`)**:
+  - Documented the HMAC-authenticated self-pause/resume endpoint in [schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md](schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md), [docs/bot-arena/CHANGELOG.md](docs/bot-arena/CHANGELOG.md), and [docs/bot-arena/README.md](docs/bot-arena/README.md).
+  - Added a zero-dependency `setSelfPaused()` helper (`src/baseline-bot/lib/arenaControl.js`) and optional `AUTO_PAUSE_ON_SHUTDOWN` / `ARENA_API_URL` support in `src/baseline-bot/server.js`.
+
 ## [1.7.4] - 2026-12-21
 ### Added & Improved
 - **Optional `receiver` on `cardExchanges` (Non-Breaking Schema Relaxation)**:

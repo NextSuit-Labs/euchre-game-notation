@@ -33,7 +33,7 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.7.4`
+- **Current npm package:** `1.7.5`
 - **Schema family:** `1.7` (EGN) / `1.3` (EMN)
 - **Highlights:** Relaxed `cardExchanges` in EGN Schema v1.7 so `receiver` is optional (supporting sender-only player → kitty exchanges for observed `go_under` swaps, requiring at least one of `sender` or `receiver`); added **Bower** (`bower.gg`) to [What Can I Do With an EGN?](docs/what-can-i-do-with-an-egn.md); includes **`nextsuit-bridge.cjs` v3** (`permessage-deflate` & WS bytes-per-decision logging).
 

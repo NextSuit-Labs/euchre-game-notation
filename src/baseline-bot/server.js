@@ -30,6 +30,7 @@ const {
 } = require('./lib/codec');
 const { chooseAction, defaultReadTracker } = require('./lib/strategy');
 const { createExampleMonitor } = require('./lib/monitor');
+const { setSelfPaused, signArenaPayload } = require('./lib/arenaControl');
 
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024; // 2 MB wire cap
 const MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024; // 4 MB gzip-bomb cap
@@ -740,7 +741,24 @@ if (require.main === module) {
     });
   }
 
-  const shutdown = () => {
+  const shutdown = async () => {
+    const autoPause = String(process.env.AUTO_PAUSE_ON_SHUTDOWN || '').toLowerCase() === 'true';
+    const botId = process.env.ARENA_BOT_ID;
+    const hmacSecret = process.env.ARENA_HMAC_SECRET;
+    if (autoPause && botId && hmacSecret) {
+      try {
+        const res = await setSelfPaused({
+          botId,
+          hmacSecret,
+          paused: true,
+          reason: 'Process shutting down',
+          timeoutMs: 3000,
+        });
+        console.log(`[Euchre Bot Server] Self-pause on shutdown: HTTP ${res.statusCode}`);
+      } catch (err) {
+        console.warn(`[Euchre Bot Server] Self-pause on shutdown failed: ${err && err.message ? err.message : err}`);
+      }
+    }
     if (server.bridge) server.bridge.stop();
     server.close(() => process.exit(0));
   };
@@ -752,5 +770,7 @@ module.exports = {
   createBotServer,
   startServer,
   verifyArenaSignature,
+  signArenaPayload,
+  setSelfPaused,
   loadDotEnv,
 };

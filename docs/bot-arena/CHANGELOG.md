@@ -10,6 +10,18 @@ Tags:
 
 ---
 
+## 2026-12-21 — Programmatic Bot Self-Pause / Resume
+
+### `[Protocol]` Self-Service Pause/Resume (`POST /api/bot-arena/bots/:id/self-pause`) — *Additive, Opt-In*
+> **Action required for existing bots:** **None.** Bots that don't call this endpoint continue working unchanged.
+
+- **HMAC-Authenticated Endpoint:** Bot processes and CI/CD deploy scripts can now pause and resume their own bot using its existing `hmacSecret` via `POST /api/bot-arena/bots/:id/self-pause` (signed with `X-Arena-Timestamp` ±`60s` and `X-Arena-Signature: sha256=<hex>` over `${timestamp}.${rawBody}`, with bounded `65s` replay protection).
+- **Safe Active-Run Guard (`409 Conflict`):** Pausing while competing in an active official run returns `409 Conflict` (`activeRunId`, `activeRunName`) unless `force: true` is explicitly passed.
+- **Governance Guarantees:** Reuses existing `status` / `previousStatus` state transitions (idempotent on repeat pause, disconnects active `/ws/bot` tunnels with close code `4002`), rejects built-in/champion bots (`400`), and never allows non-admins to pause or unpause `suspended` bots (`403`).
+- **Baseline Bot Helper:** Added `setSelfPaused()` in `src/baseline-bot/lib/arenaControl.js` and optional `AUTO_PAUSE_ON_SHUTDOWN=true` shutdown hook in `src/baseline-bot/server.js`.
+
+---
+
 ## 2026-12-13 — Wire Efficiency (Single-Decision Binary/Compact & WS `permessage-deflate`), Bridge v3, 4s Reconnect Grace & Rated Play
 
 ### `[Protocol]` Single-Decision Negotiated Encoding — *100% Backwards-Compatible (v1.0 & v1.1)*

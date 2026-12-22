@@ -352,6 +352,43 @@ Headers: `Content-Type: application/octet-stream`, `X-Arena-Encoding: binary` (o
 
 ---
 
+### 3.8 `POST /api/bot-arena/bots/:id/self-pause` (Programmatic Self-Pause / Resume)
+
+Allows a bot process or deployment script to pause and resume its own bot using its existing `hmacSecret` (no browser JWT or admin key required). Works for both `server_http` and `client_ws` tunnel bots.
+
+#### Authentication Headers
+| Header | Required | Value |
+|---|:---:|---|
+| `Content-Type` | Yes | `application/json` |
+| `X-Arena-Timestamp` | Yes | Unix epoch seconds (must be within `±60s` of Arena server time) |
+| `X-Arena-Signature` | Yes | `sha256=<hex>` HMAC-SHA256 using the bot's `hmacSecret` over `${timestamp}.${rawBody}` |
+
+Requests are checked against a bounded replay cache (`65s` TTL); duplicate `(botId, timestamp, signature)` tuples are rejected with `401`. Rotating the bot's `hmacSecret` immediately invalidates prior credentials.
+
+#### Request Body
+```json
+{
+  "paused": true,
+  "reason": "Scheduled maintenance",
+  "force": false
+}
+```
+- `paused` (`boolean`, **required**): `true` pauses the bot (saves `previousStatus`, disconnects any active `/ws/bot` tunnel with close code `4002`); `false` restores `previousStatus` (never restoring `paused` or `suspended`).
+- `reason` (`string`, optional): Sanitized and truncated to `120` chars; included in the WebSocket disconnect reason when pausing a `client_ws` bot.
+- `force` (`boolean`, optional, default `false`): When `false`, pausing while competing in an active official run returns `409 Conflict`. Pass `true` to force an immediate pause.
+
+#### Responses
+| Status | Meaning |
+|---:|---|
+| `200 OK` | `{ "success": true, "bot": { ... } }` (public bot fields only; `endpointUrl` and `hmacSecret` are omitted). Idempotent when already paused. |
+| `400 Bad Request` | Missing/non-boolean `paused`, or target is a built-in/champion bot. |
+| `401 Unauthorized` | Missing, invalid, expired (`> 60s` skew), or replayed HMAC signature. |
+| `403 Forbidden` | Bot has no `hmacSecret`, or bot is currently `suspended` (admin suspensions cannot be lifted or modified by self-pause). |
+| `404 Not Found` | Bot ID does not exist. |
+| `409 Conflict` | Bot is competing in an active official run and `force` is not `true` (`activeRunId`, `activeRunName` included). |
+
+---
+
 ## 4. Protocol v1.1 Additions (Backwards-Compatible Opt-In)
 
 Protocol `1.1` is **strictly additive and opt-in**:

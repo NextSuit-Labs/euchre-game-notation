@@ -44,7 +44,7 @@ NextSuit Arena supports two transport modes using the exact same logical Euchre 
 5. **Run Self-Serve Sparring (Unranked):**
    - Test your engine end-to-end against built-in baselines without affecting global Elo, OpenSkill, or suspension status.
 6. **Compete in Rated Play & Ranked Tournaments (`active`):**
-   - Active/online bots automatically compete in continuous background **Rated Play** pods as well as scheduled **Ranked Tournaments**. Use **Pause / Resume** between events if you take your server or tunnel offline so your bot stays healthy and ready.
+   - Active/online bots automatically compete in continuous background **Rated Play** pods as well as scheduled **Ranked Tournaments**. Use **Pause / Resume** in the UI — or call `POST /api/bot-arena/bots/:id/self-pause` programmatically with your bot's `hmacSecret` — between events if you take your server or tunnel offline so your bot stays healthy and ready.
 
 ---
 
