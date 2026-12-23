@@ -10,6 +10,18 @@ Tags:
 
 ---
 
+## 2026-12-22 — HMAC-Authenticated Bot Self-Violations Lookup
+
+### `[Protocol]` Self-Service Violations Lookup (`POST /api/bot-arena/bots/:id/self-violations`) — *Additive, Opt-In*
+> **Action required for existing bots:** **None.** Bots that don't call this endpoint continue working unchanged.
+
+- **HMAC-Authenticated Endpoint:** Bots and monitoring scripts can retrieve their own recent violations (plus `status`, `consecutiveTournamentDqs`, `lastDqRunId`) via `POST /api/bot-arena/bots/:id/self-violations`, reusing `self-pause`'s exact `X-Arena-Timestamp` (±`60s`) and `X-Arena-Signature` signing scheme with `65s` replay protection.
+- **Filters:** Optional JSON fields `runId`, `limit` (`1`–`250`, default `50`), and `since` (ISO timestamp).
+- **Suspended Access & Rate Limit:** Suspended bots remain allowed (`200`) to diagnose suspension causes. Dedicated rate limit of `10 req/min` per `botId` (separate from `self-pause`).
+- **Baseline Bot Helper:** Added `getSelfViolations()` in `src/baseline-bot/lib/arenaControl.js`.
+
+---
+
 ## 2026-12-21 — Programmatic Bot Self-Pause / Resume
 
 ### `[Protocol]` Self-Service Pause/Resume (`POST /api/bot-arena/bots/:id/self-pause`) — *Additive, Opt-In*

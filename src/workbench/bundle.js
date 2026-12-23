@@ -8955,7 +8955,7 @@ var EuchreNotation = (() => {
 
   // src/version.ts
   var SCHEMA_VERSION = "1.7";
-  var PACKAGE_VERSION = "1.7.4";
+  var PACKAGE_VERSION = "1.7.6";
   var VERSION = SCHEMA_VERSION;
   var SUPPORTED_SCHEMA_VERSION_RE = /^1\.[234567](?:\.\d+)?$/;
   function isSupportedSchemaVersion(version) {

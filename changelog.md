@@ -4,6 +4,12 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.6] - 2026-12-23
+### Added & Improved
+- **Bot Arena HMAC Self-Violations (`POST /api/bot-arena/bots/:id/self-violations`)**:
+  - Documented the HMAC-authenticated self-violations endpoint in [schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md](schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md) (§ 3.9) and [docs/bot-arena/CHANGELOG.md](docs/bot-arena/CHANGELOG.md).
+  - Added a zero-dependency `getSelfViolations()` helper in `src/baseline-bot/lib/arenaControl.js`.
+
 ## [1.7.5] - 2026-12-21
 ### Added & Improved
 - **Bot Arena Programmatic Self-Pause (`POST /api/bot-arena/bots/:id/self-pause`)**:

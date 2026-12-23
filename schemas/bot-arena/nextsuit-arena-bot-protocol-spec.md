@@ -387,6 +387,32 @@ Requests are checked against a bounded replay cache (`65s` TTL); duplicate `(bot
 | `404 Not Found` | Bot ID does not exist. |
 | `409 Conflict` | Bot is competing in an active official run and `force` is not `true` (`activeRunId`, `activeRunName` included). |
 
+### 3.9 `POST /api/bot-arena/bots/:id/self-violations` (Programmatic Self-Violations Lookup)
+
+Bots and monitoring scripts can retrieve a bot's own recent violations (timeouts, late replies, HTTP/WS errors, illegal moves, circuit-breaker benches, recovery re-entries, DQs) plus its DQ streak metadata using the **exact same HMAC-SHA256 signing scheme** as § 3.8 (`X-Arena-Timestamp` ±`60s`, `X-Arena-Signature: sha256=<hex>` over `${timestamp}.${rawBody}`, `65s` bounded replay protection).
+
+#### Request Body (JSON, all fields optional)
+```json
+{
+  "runId": "run_abc123",
+  "limit": 50,
+  "since": "2026-12-22T00:00:00.000Z"
+}
+```
+- `runId` (`string`, optional): Filter results to a single run ID (max 100 chars).
+- `limit` (`integer`, optional, default `50`): Number of most-recent violations to return (`1`–`250`).
+- `since` (`string`, optional): ISO timestamp; returns only rows with `createdAt >= since`.
+
+#### Responses
+| Status | Meaning |
+|---:|---|
+| `200 OK` | `{ "success": true, "botId": "...", "status": "active", "consecutiveTournamentDqs": 0, "lastDqRunId": null, "count": 0, "violations": [ ... ] }`. **Suspended bots are intentionally allowed** (`200`) so owners can diagnose why a bot was suspended. |
+| `400 Bad Request` | Invalid `runId`, `limit`, or `since`, or target is a built-in/champion bot. |
+| `401 Unauthorized` | Missing, invalid, expired (`> 60s` skew), or replayed HMAC signature. |
+| `403 Forbidden` | Bot has no `hmacSecret`. |
+| `404 Not Found` | Bot ID does not exist. |
+| `429 Too Many Requests` | Rate-limited (`10` requests per minute per `botId`, layered on top of the global `180/min` per-IP baseline). |
+
 ---
 
 ## 4. Protocol v1.1 Additions (Backwards-Compatible Opt-In)

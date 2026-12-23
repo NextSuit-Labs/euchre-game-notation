@@ -33,9 +33,9 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.7.5`
+- **Current npm package:** `1.7.6`
 - **Schema family:** `1.7` (EGN) / `1.3` (EMN)
-- **Highlights:** Relaxed `cardExchanges` in EGN Schema v1.7 so `receiver` is optional (supporting sender-only player → kitty exchanges for observed `go_under` swaps, requiring at least one of `sender` or `receiver`); added **Bower** (`bower.gg`) to [What Can I Do With an EGN?](docs/what-can-i-do-with-an-egn.md); includes **`nextsuit-bridge.cjs` v3** (`permessage-deflate` & WS bytes-per-decision logging).
+- **Highlights:** Added Bot Arena HMAC **Self-Violations** (`POST /api/bot-arena/bots/:id/self-violations`, `getSelfViolations()`) and **Programmatic Self-Pause** (`POST /api/bot-arena/bots/:id/self-pause`, `setSelfPaused()`, `AUTO_PAUSE_ON_SHUTDOWN`) in `src/baseline-bot/lib/arenaControl.js` and the Bot Arena protocol spec; relaxed `cardExchanges` in EGN Schema v1.7 so `receiver` is optional for observed `go_under` swaps.
 
 See [changelog.md](changelog.md) for full release details.
 
