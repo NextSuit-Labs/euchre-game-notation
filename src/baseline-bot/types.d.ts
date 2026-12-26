@@ -25,9 +25,9 @@ export type Card =
 export type DecisionType = 'BID_ROUND_1' | 'BID_ROUND_2' | 'DISCARD' | 'PLAY_CARD';
 
 export interface GameRules {
-  /** Target score to win the game (typically 10). */
+  /** Target score to win the game (typically 10). 0 in fixed-hand games, which end after `fixedHands` hands. */
   targetScore: number;
-  /** Optional fixed number of hands (if playing fixed-hand format). */
+  /** Hands per game in Fixed-Hand Duplicate and Progressive events. Absent in games to a score. */
   fixedHands?: number;
   /** If true, the dealer cannot pass in Round 2. */
   stickTheDealer: boolean;

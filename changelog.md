@@ -4,6 +4,18 @@ All notable changes to the Euchre Game Notation (EGN) specification and utility 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.7] - 2026-12-25
+### Added & Improved
+- **Bot Arena Compact JSON `fh` (`fixedHands`) Support**:
+  - Updated [schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md](schemas/bot-arena/nextsuit-arena-bot-protocol-spec.md), `src/baseline-bot/lib/codec.js` (`decodeCompactBatchRequest`), `src/baseline-bot/types.d.ts`, `src/baseline-bot/README.md`, and `src/baseline-bot/test/self-test.js` to carry and decode top-level `fh` (`fixedHands`) on Compact JSON batches in fixed-hand games while keeping the 4-element `r` tuple unchanged.
+- **Bot Arena Compliance & Spec Clarifications**:
+  - Updated [docs/bot-arena/CHANGELOG.md](docs/bot-arena/CHANGELOG.md), [docs/bot-arena/README.md](docs/bot-arena/README.md), [docs/bot-arena/rules-and-governance.md](docs/bot-arena/rules-and-governance.md), [docs/bot-arena/run-id-and-rules-enhancement.md](docs/bot-arena/run-id-and-rules-enhancement.md), and [docs/bot-arena/v1-to-v1.1-migration.md](docs/bot-arena/v1-to-v1.1-migration.md) for Fixed-Hand Duplicate compliance cases (`dup_*`, 62 checks for v1.0 / 66 for v1.1), `targetScore: 0` in fixed-hand games, `TOURNAMENT_START` `"context": "rated_play"`, and 2-consecutive-DQ suspension policy.
+
+### Deprecated
+- **Bot Arena Docs, Spec & Baseline Bot (`docs/bot-arena/`, `schemas/bot-arena/`, `src/baseline-bot/`)**:
+  - Moved to a dedicated repository: [`NextSuit-Labs/nextsuit-arena`](https://github.com/NextSuit-Labs/nextsuit-arena/tree/main/bot-arena).
+  - The copies in this repository are now frozen and marked deprecated; all future Bot Arena protocol updates, changelog entries, and starter-bot changes will happen in `nextsuit-arena`.
+
 ## [1.7.6] - 2026-12-23
 ### Added & Improved
 - **Bot Arena HMAC Self-Violations (`POST /api/bot-arena/bots/:id/self-violations`)**:

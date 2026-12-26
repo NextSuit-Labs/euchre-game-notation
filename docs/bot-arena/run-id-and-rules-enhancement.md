@@ -1,5 +1,9 @@
 # Run Correlation (`X-Arena-Run-Id`) & Pre-Flight Rules Enhancement Guide
 
+> [!WARNING]
+> **Deprecated — Moved to [`NextSuit-Labs/nextsuit-arena/bot-arena/docs/run-id-and-rules-enhancement.md`](https://github.com/NextSuit-Labs/nextsuit-arena/blob/main/bot-arena/docs/run-id-and-rules-enhancement.md).**
+> This copy is frozen and will no longer receive updates.
+
 This guide explains how to upgrade an existing NextSuit Arena bot from a single-run / stateless setup to one that:
 
 1. **Inspects `rules`, `division`, and `format` at `POST /v1/tournament-start`** (pre-selecting models/weights or cleanly declining unsupported rules before Hand 1), and
@@ -19,7 +23,7 @@ For exact schemas and headers, see [nextsuit-arena-bot-protocol-spec.md](../../s
 | **Unsupported rulesets** | Accepts tournament blindly, then makes illegal moves or forfeits mid-run | Checks `payload.rules` at `/v1/tournament-start` and returns `403` / `503` cleanly before Hand 1 |
 | **Model / weight selection** | Single hardcoded policy for all divisions | Selects division/rule-specific weights (`std_10_individual`, `fixedHands`, `canadianLoner`, `defendAlone`) once at start |
 | **Concurrent runs / divisions** | Single global `currentRun` overwritten when two events overlap | Bounded `Map<runId, RunSession>` keyed by `X-Arena-Run-Id` keeps budgets, rules, and telemetry isolated |
-| **Compact JSON `fixedHands`** | Compact JSON `r` tuple omits `fixedHands` | Reads `run.rules.fixedHands` from the correlated `TOURNAMENT_START` session |
+| **Fixed-hand games** | Reads `targetScore: 0` as a finished game | Checks `fixedHands` first (`fh` in Compact JSON) and plays for point margin (Duplicate) or points scored (Progressive), using `run.format` |
 | **Game-end logging & auditing** | Logs isolated `gameId`s without tournament context | Tags `/v1/game-end` snapshots with `runId`, `division`, `format`, and `seedCommitment` |
 
 ---
@@ -37,7 +41,7 @@ Before a tournament begins, the Arena sends an HMAC-signed `POST /v1/tournament-
   "format": "FIXED_HAND_DUPLICATE_PODS",
   "division": "std_10_individual",
   "rules": {
-    "targetScore": 10,
+    "targetScore": 0,
     "fixedHands": 8,
     "stickTheDealer": true,
     "canadianLoner": false,
@@ -64,7 +68,7 @@ function validateSupportedRules(rules) {
 }
 ```
 
-> **Tip on `targetScore` vs. `fixedHands`:** When `rules.fixedHands > 0`, the game ends after `fixedHands` deals rather than at `targetScore` (even if `targetScore` is still populated as `10` or `0` in the wire schema). Always check `fixedHands > 0` first when choosing end-game scoring heuristics.
+> **Tip on `targetScore` vs. `fixedHands`:** When `rules.fixedHands > 0`, the game ends after `fixedHands` deals rather than at `targetScore` and `targetScore` is `0`. Always check `fixedHands > 0` first when choosing end-game scoring heuristics: a win-probability model can read a target of `0` as a finished game and play at random.
 
 ### 1b. Replace Single Global State with a Bounded `Map<runId, RunSession>`
 
@@ -208,7 +212,7 @@ function checkTournamentBudget(decisionCount, run) {
 When executing a decision, combine per-request `decision.rules` with `run.rules`:
 
 1. **Legal move generation:** Always trust the rules on the decision itself (`decision.rules` in Standard JSON, `EB` header bytes `3..5` in Binary) as the source of truth for legality, falling back to `run?.rules` only if a field is absent.
-2. **Compact JSON `fixedHands` gap:** Compact JSON's `r` tuple is strictly `[targetScore, stickTheDealer, canadianLoner, defendAlone]` and omits `fixedHands`. Merging `run?.rules?.fixedHands` recovers `fixedHands` cleanly:
+2. **Compact JSON `fixedHands`:** Compact JSON's `r` tuple is strictly `[targetScore, stickTheDealer, canadianLoner, defendAlone]`. In fixed-hand games `fixedHands` arrives beside it as the top-level key `fh`. If your decoder doesn't read `fh` yet, `run?.rules?.fixedHands` has the same value:
    ```js
    const effectiveRules = {
      ...(context.run?.rules || {}),
@@ -216,7 +220,7 @@ When executing a decision, combine per-request `decision.rules` with `run.rules`
      fixedHands: decision.rules?.fixedHands ?? context.run?.rules?.fixedHands ?? 0,
    };
    ```
-3. **Division / format strategy selection:** Use `context.run?.division` (e.g., `"std_10_individual"`) and `context.run?.format` (e.g., `"FIXED_HAND_DUPLICATE_PODS"`, `"PROGRESSIVE_PODS"`, `"ROUND_ROBIN_10"`) to pick the appropriate policy or risk profile (for instance, maximizing point differential in duplicate/progressive formats vs. win probability in 10-point games).
+3. **Division / format strategy selection:** Use `context.run?.division` (e.g., `"std_10_individual"`) and `context.run?.format` (e.g., `"FIXED_HAND_DUPLICATE_PODS"`, `"PROGRESSIVE"`, `"ROUND_ROBIN_10"`) to pick the appropriate policy or risk profile (for instance, point differential in fixed-hand duplicate, points scored in progressive, and win probability in 10-point games).
 
 ---
 

@@ -33,9 +33,9 @@ By bridging digital apps, analysis tools, and video rendering pipelines under a 
 
 ## Latest Release
 
-- **Current npm package:** `1.7.6`
+- **Current npm package:** `1.7.7`
 - **Schema family:** `1.7` (EGN) / `1.3` (EMN)
-- **Highlights:** Added Bot Arena HMAC **Self-Violations** (`POST /api/bot-arena/bots/:id/self-violations`, `getSelfViolations()`) and **Programmatic Self-Pause** (`POST /api/bot-arena/bots/:id/self-pause`, `setSelfPaused()`, `AUTO_PAUSE_ON_SHUTDOWN`) in `src/baseline-bot/lib/arenaControl.js` and the Bot Arena protocol spec; relaxed `cardExchanges` in EGN Schema v1.7 so `receiver` is optional for observed `go_under` swaps.
+- **Highlights:** Added top-level `fh` (`fixedHands`) support in Bot Arena Compact JSON batches (`src/baseline-bot/lib/codec.js`, `types.d.ts`, `test/self-test.js`), updated Bot Arena protocol/compliance/governance docs for Fixed-Hand Duplicate & Progressive compliance cases (`dup_*`), `targetScore: 0` in fixed-hand games, `TOURNAMENT_START` `context: "rated_play"`, and 2-consecutive-DQ suspension rules, and deprecated/froze the in-repo Bot Arena copies (`docs/bot-arena/`, `schemas/bot-arena/`, `src/baseline-bot/`) following their move to [`NextSuit-Labs/nextsuit-arena`](https://github.com/NextSuit-Labs/nextsuit-arena/tree/main/bot-arena).
 
 See [changelog.md](changelog.md) for full release details.
 
@@ -647,16 +647,11 @@ The repository provides two fully client-side, zero-dependency browser applicati
 
 ### 6. Euchre Bot Arena & Baseline Bot Server
 
-The **[Euchre Bot Arena](https://nextsuit.org/bots)** is an open, high-throughput Euchre AI arena pitting external bot engines against each other across thousands of duplicate rotating-partner games — with native binary `.egnb` / `.emnb` logging and instant Replayer inspection.
+The **[Euchre Bot Arena](https://nextsuit.org/arena/bots)** is an open, high-throughput Euchre AI arena pitting external bot engines against each other across thousands of duplicate rotating-partner games — with native binary `.egnb` / `.emnb` logging and instant Replayer inspection.
 
-To help bot developers get started quickly, this repository includes a standalone, MIT-licensed starter bot server in [`src/baseline-bot/`](src/baseline-bot/):
-* **Zero Runtime Dependencies**: Pure Node.js 18+ (`http`, `crypto`, `zlib`, `fs`, `path`) with no `npm install` or build step required.
-* **Two Run Modes (HTTP Server or Outbound Client Tunnel)**: Run as a standard HTTPS/HTTP server (`npm start`) or connect outbound over WSS from any local/GPU machine with zero hosting costs via `npm run start:tunnel` (powered by [`src/baseline-bot/nextsuit-bridge.cjs`](src/baseline-bot/nextsuit-bridge.cjs), which can also tunnel external Python/Rust/Go/C++ local bots via `npm run bridge`).
-* **Full Protocol v1.0 & v1.1 Support**: Handles Standard JSON, Compact JSON (including `lh` last-hand summaries), and Binary `EB` v1/v2 → `ER` v1 batch encodings, gzip compression, HMAC-SHA256 authentication (`ARENA_HMAC_SECRET`), `X-Arena-Timeout-Ms` deadline forwarding, `/v1/tournament-start`, and `/v1/game-end`.
-* **Pluggable AI Brain**: Replace `chooseAction(request)` in [`src/baseline-bot/lib/strategy.js`](src/baseline-bot/lib/strategy.js) or pass an async `decideFn` / `decideBatchFn` to `createBotServer`, backed by full TypeScript definitions in [`src/baseline-bot/types.d.ts`](src/baseline-bot/types.d.ts).
-* **Built-In Self-Test**: Run `npm --prefix src/baseline-bot test` to verify all endpoints, encodings, auth, rules, and WSS Client Tunnel roundtrips locally.
-
-See [`src/baseline-bot/README.md`](src/baseline-bot/README.md) for the full schema reference, deployment guide, and protocol notes.
+> [!NOTE]
+> The Bot Arena wire protocol specification, developer docs, `nextsuit-bridge.cjs` Client Tunnel, and starter `baseline-bot` server have moved to their own dedicated repository: **[`NextSuit-Labs/nextsuit-arena`](https://github.com/NextSuit-Labs/nextsuit-arena/tree/main/bot-arena)**.
+> The copies in `docs/bot-arena/`, `schemas/bot-arena/`, and `src/baseline-bot/` in this repository are **deprecated and frozen** and will be removed in a future release.
 
 ### 7. Python Utilities (`python/`)
 

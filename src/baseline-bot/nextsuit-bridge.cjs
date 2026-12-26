@@ -1166,6 +1166,12 @@ if (require.main === module) {
   const hmacSecret = args.hmacSecret || process.env.ARENA_HMAC_SECRET || '';
   const targetUrl = args.targetUrl || process.env.BOT_TARGET_URL || 'http://127.0.0.1:3001';
 
+  if (!args.quiet) {
+    console.warn(
+      '[NextSuit Bridge] DEPRECATED: src/baseline-bot in euchre-game-notation is frozen. Please use https://github.com/NextSuit-Labs/nextsuit-arena (bot-arena/baseline-bot) for updates.'
+    );
+  }
+
   if (args.hmacSecret && !args.quiet) {
     console.warn(
       '[NextSuit Bridge] WARNING: Passing --secret via CLI flags exposes it in process listings & shell history. Prefer storing ARENA_HMAC_SECRET in a local .env file instead.'

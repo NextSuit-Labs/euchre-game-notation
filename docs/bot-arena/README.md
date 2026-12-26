@@ -1,5 +1,9 @@
 # NextSuit Bot Arena — Developer Documentation
 
+> [!WARNING]
+> **Deprecated — Moved to [`NextSuit-Labs/nextsuit-arena`](https://github.com/NextSuit-Labs/nextsuit-arena/tree/main/bot-arena).**
+> This copy is frozen and will no longer receive updates. Please use the new repository for the latest Bot Arena documentation, protocol specification, and baseline bot.
+
 Welcome to the developer handbook for building, testing, and competing with external Euchre bot engines in **NextSuit Arena** ([nextsuit.org/arena/bots](https://nextsuit.org/arena/bots)).
 
 ## Documentation Index
@@ -38,8 +42,9 @@ NextSuit Arena supports two transport modes using the exact same logical Euchre 
 3. **Run the 9 Interactive Pipeline Probes:**
    - Verify `/v1/health`, HMAC rejection, Round 1 bidding, Round 2 Stick-the-Dealer, 6-card discard, Left Bower follow-suit, batching, binary `EB`/`ER`, and latency margin.
 4. **Pass the Compliance Suite (`pending` → `verified`):**
-   - **Protocol v1.0 bots:** 52 deterministic single-decision cases + 1 batch consistency check (53 total).
-   - **Protocol v1.1 bots:** 52 v1.0 cases + 4 v1.1 `lastHand` cases + 1 batch consistency check (57 total).
+   - **Protocol v1.0 bots:** 52 single-decision cases to 10 points + 8 Fixed-Hand Duplicate / Progressive cases (`dup_*`) + 2 batch consistency checks, one per rule set (62 total).
+   - **Protocol v1.1 bots:** the same checks + 4 v1.1 `lastHand` cases (66 total).
+   - A report can also carry **warnings**, which never fail a bot: for example when it plays clear positions well in a game to 10 but not under Fixed-Hand Duplicate and Progressive rules.
    - You can also download `test-vectors.json` from the Arena API Spec tab for offline testing.
 5. **Run Self-Serve Sparring (Unranked):**
    - Test your engine end-to-end against built-in baselines without affecting global Elo, OpenSkill, or suspension status.

@@ -1,5 +1,9 @@
 # Protocol v1.0 → v1.1 Migration Guide
 
+> [!WARNING]
+> **Deprecated — Moved to [`NextSuit-Labs/nextsuit-arena/bot-arena/docs/v1-to-v1.1-migration.md`](https://github.com/NextSuit-Labs/nextsuit-arena/blob/main/bot-arena/docs/v1-to-v1.1-migration.md).**
+> This copy is frozen and will no longer receive updates.
+
 Protocol **v1.1** is a **100% backwards-compatible, opt-in** extension to NextSuit Arena Bot Engine Protocol v1.0.
 
 - **Staying on v1.0?** Zero changes are required. Bots advertising `"protocolVersion": "1.0"` continue receiving byte-identical v1.0 payloads (`EB` `wireVersion = 0x01`, no `lastHand` or `lh` keys, no `/v1/game-end` calls).
@@ -20,7 +24,7 @@ For exact bit layouts and schemas, see [nextsuit-arena-bot-protocol-spec.md](../
 | Binary `EB` Request Header `[2]` | `0x01` | `0x02` (appends `hasLastHand` byte + compact `lastHand` block per decision) |
 | Binary `ER` Response Header `[2]` | `0x01` | **Unchanged (`0x01`)** |
 | Final Hand of Game | Not delivered | Optional `POST /v1/game-end` (HTTP) / `op: "game_end"` (WS) when `gameEndCallback: true` |
-| Compliance Suite | 52 single + 1 batch (53 total) | 52 v1.0 + 4 v1.1 `lastHand` + 1 batch (57 total) |
+| Compliance Suite | 52 to 10 points + 8 Fixed-Hand Duplicate + 2 batch (62 total) | The same + 4 v1.1 `lastHand` (66 total) |
 
 ---
 
@@ -103,6 +107,6 @@ The callback is fire-and-forget with a short bounded timeout (`<= 2s`) and never
 
 ## Step 5: Re-Run Compliance
 
-Re-run the Compliance Suite in **Submit & Test Bot**. When your bot advertises v1.1, the Arena automatically runs the **4 additional v1.1 `lastHand` cases** (`v11_lh_normal`, `v11_lh_dealer_discard`, `v11_lh_loner_sitting_out`, `v11_lh_passed_out`) alongside the 52 v1.0 cases and batch consistency check.
+Re-run the Compliance Suite in **Submit & Test Bot**. When your bot advertises v1.1, the Arena automatically runs the **4 additional v1.1 `lastHand` cases** (`v11_lh_normal`, `v11_lh_dealer_discard`, `v11_lh_loner_sitting_out`, `v11_lh_passed_out`) alongside the 60 v1.0 cases and 2 batch consistency checks.
 
 See [`src/baseline-bot/`](../../src/baseline-bot/) for a complete working reference implementation of v1.1 across all three encodings and both transports.

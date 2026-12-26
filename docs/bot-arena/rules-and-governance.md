@@ -1,5 +1,9 @@
 # NextSuit Arena — Competition Rules & Governance
 
+> [!WARNING]
+> **Deprecated — Moved to [`NextSuit-Labs/nextsuit-arena/bot-arena/docs/rules-and-governance.md`](https://github.com/NextSuit-Labs/nextsuit-arena/blob/main/bot-arena/docs/rules-and-governance.md).**
+> This copy is frozen and will no longer receive updates.
+
 Official competition rules for ranked bot tournaments on [NextSuit Arena](https://nextsuit.org/arena/bots). These rules mirror the **Rules & Regulations** tab in the Arena UI.
 
 ---
@@ -59,15 +63,16 @@ In **ranked** runs, the Arena uses a **half-open circuit breaker** paired with s
 - Before the next chunk begins, the Arena sends a lightweight `/v1/health` probe (HTTP or WS, `2,000 ms` timeout) to any benched bot.
 - If healthy (`200 ok`), the circuit breaker resets and the real bot swaps back in cleanly at the next game boundary (never mid-hand) with a **Reconnected** indicator.
 
-### C. Permanent Disqualification (DQ) & Auto-Suspension
-A bot is permanently **DQ'd** for the remainder of the run immediately if any of the following occur:
+### C. Disqualification (DQ) & Auto-Suspension
+A bot is **DQ'd** for the remainder of the run immediately if any of the following occur:
 - Rolling violation rate exceeds **`2%` over 50 games**, OR
 - **`2` consecutive failed chunk recovery probes** while benched, OR
 - A **2nd circuit-breaker trip** in the same run (`maxReentries = 1`, preventing "loss-dodging" exploits), OR
 - Remaining benched at the end of the run (never re-entered to prove `/v1/decide` recovered).
 
-Upon permanent DQ:
-- Bot status is set to `suspended` in the database and its WebSocket is closed with non-retryable code `4003`.
+Upon DQ:
+- **First DQ:** a warning. The bot keeps its status and can enter the next event.
+- **DQ in `2` ranked tournaments in a row:** the bot is set to `suspended`, its WebSocket is closed with non-retryable code `4003`, and its recurring enrollment in that event is removed. Finishing a ranked tournament without a DQ resets the count. Rated Play pods don't count.
 - Its run stats freeze at DQ time (zero W–L or points from substitute games) and it **always sorts to the bottom of the run standings** with a `DQ` badge (anti-"quit while ahead" rule).
 
 ### D. Rating Policy for Substitute & Hybrid Games
@@ -86,7 +91,7 @@ Upon permanent DQ:
 | `verified` | Passed compliance; eligible for self-serve Sparring and ready for activation. |
 | `active` | Eligible for official ranked tournaments. |
 | `paused` | Owner self-service offline toggle between events; preserves prior `verified`/`active` status on Resume. |
-| `suspended` | Auto-suspended or admin-suspended; blocked from ranked runs, sparring, and compliance until reinstated by an admin. |
+| `suspended` | Auto-suspended (DQ in 2 ranked tournaments in a row) or admin-suspended; blocked from ranked runs, sparring, and compliance until reinstated by an admin. |
 
 ### How to Get Re-Activated After Suspension
 1. **Diagnose & Fix Locally:** Check your bot's `suspensionReason` in **Submit & Test Bot**, inspect your server/bridge logs, and test locally against the compliance test vectors and latency budgets.

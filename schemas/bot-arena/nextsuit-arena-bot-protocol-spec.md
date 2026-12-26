@@ -1,5 +1,9 @@
 # NextSuit Arena — Bot Engine Protocol Specification (v1.0 & v1.1 Additions)
 
+> [!WARNING]
+> **Deprecated — Moved to [`NextSuit-Labs/nextsuit-arena/bot-arena/spec/protocol-v1.md`](https://github.com/NextSuit-Labs/nextsuit-arena/blob/main/bot-arena/spec/protocol-v1.md).**
+> This copy is frozen and will no longer receive updates.
+
 > **Status:**
 > - **Protocol `1.0`:** Live in production across HTTP (`server_http`) and WebSocket (`client_ws`).
 > - **Protocol `1.1`:** Backwards-compatible extension adding `lastHand` summaries and optional `/v1/game-end` callbacks.
@@ -133,7 +137,7 @@ Sent before a tournament starts. Bots that do not implement it may return `404` 
   "format": "FIXED_HAND_DUPLICATE_PODS",
   "division": "std_10_individual",
   "rules": {
-    "targetScore": 10,
+    "targetScore": 0,
     "fixedHands": 8,
     "stickTheDealer": true,
     "canadianLoner": false,
@@ -145,6 +149,25 @@ Sent before a tournament starts. Bots that do not implement it may return `404` 
   "seedCommitment": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
 ```
+
+- `context` *(optional)*: `"rated_play"` when the run is a Rated Play pod. Absent in scheduled tournaments.
+
+#### Two kinds of games: `targetScore` and `fixedHands`
+| Game | `targetScore` | `fixedHands` | How it ends |
+|---|---|---|---|
+| Play to a score | The score, e.g. `10` | Absent (`0` in Binary) | First side to reach `targetScore` wins |
+| Fixed-Hand Duplicate and Progressive | `0` | Hands per game, e.g. `8` | After `fixedHands` hands; `scores` can pass 10 |
+
+Check `fixedHands > 0` first. In those games nobody wins by reaching a score, so play for points. What counts depends on the format:
+
+| `format` | What the standings count |
+|---|---|
+| `FIXED_HAND_DUPLICATE_PODS` | Your side's points minus the opponents', compared with the other tables that play the same cards |
+| `PROGRESSIVE` | The points your side scores. What opponents score is only a tie-breaker |
+
+Decision requests don't name the format. Take it from `TOURNAMENT_START` and match later requests by `runId` / `X-Arena-Run-Id`.
+
+A bot that computes its chance to reach 10 may read a target of `0` as a finished game and play at random.
 
 ### 3.3 `POST /v1/decide` (Single Decision — Standard JSON)
 > *Note:* Used for JSON-only bots, non-batching bots (`batch: false`), and explicit single-decision Pipeline Tester / Compliance Suite probes. During live runs, bots that advertise `batch: true` with `binary` or `compact-json` receive single-decision ticks as size-1 batches via `POST /v1/decide-batch` (retaining the `1,000 ms` single-decision deadline).
@@ -158,7 +181,7 @@ Sent before a tournament starts. Bots that do not implement it may return `404` 
   "handNumber": 3,
   "decisionType": "PLAY_CARD",
   "rules": {
-    "targetScore": 10,
+    "targetScore": 0,
     "fixedHands": 8,
     "stickTheDealer": true,
     "canadianLoner": false,
@@ -212,7 +235,7 @@ Sent before a tournament starts. Bots that do not implement it may return `404` 
 | `gameId` | `string` | Opaque per-`(game, seat)` ID (`g_<8-hex>`); constant across all hands of one game for in-game reads, distinct across all 4 seats |
 | `handNumber` | `number` | 1-based deal counter within this game (`1..255`) |
 | `decisionType` | `DecisionType` | `"BID_ROUND_1"` \| `"BID_ROUND_2"` \| `"DISCARD"` \| `"PLAY_CARD"` |
-| `rules` | `EuchreRules` | `{ targetScore, fixedHands?, stickTheDealer, canadianLoner, defendAlone }` |
+| `rules` | `EuchreRules` | `{ targetScore, fixedHands?, stickTheDealer, canadianLoner, defendAlone }`. In fixed-hand games `targetScore` is `0` (see § 3.2) |
 | `seat` / `dealer` | `Seat` | `"N"` \| `"E"` \| `"S"` \| `"W"` |
 | `scores` | `{ NS, EW }` | Current game score (`0..255`) |
 | `hand` | `CardCode[]` | Seat's current cards (`5` in bidding, `6` in discard, `1..5` in trick play) |
@@ -260,7 +283,8 @@ Header: `X-Arena-Encoding: compact-json` (optional `Content-Encoding: gzip`).
 {
   "v": "1.0",
   "bid": "batch_77",
-  "r": [10, 1, 0, 0],
+  "r": [0, 1, 0, 0],
+  "fh": 8,
   "d": [
     {
       "id": "req_1a_9f2b1c",
@@ -286,7 +310,8 @@ Header: `X-Arena-Encoding: compact-json` (optional `Content-Encoding: gzip`).
   ]
 }
 ```
-- `r`: `[targetScore, stickTheDealer(0|1), canadianLoner(0|1), defendAlone(0|1)]` *(strictly a 4-element tuple; `fixedHands` is omitted in Compact JSON)*
+- `r`: `[targetScore, stickTheDealer(0|1), canadianLoner(0|1), defendAlone(0|1)]` *(strictly a 4-element tuple)*
+- `fh` *(optional)*: `fixedHands`, the hands per game. Sent only in fixed-hand games, where `r[0]` is `0`; absent in games to a score
 - `bh` entry: `[seatIdx, round(1|2), bidActionCode, suitIdx|-1, alone(0|1)]`
 - `ct` entry: `[leaderIdx, winnerIdx, [[seatIdx, cardId], ...]]`
 - `tr`: `[leaderIdx, leadSuitIdx|-1, [[seatIdx, cardId], ...]]`
@@ -312,7 +337,7 @@ Headers: `Content-Type: application/octet-stream`, `X-Arena-Encoding: binary` (o
 | `0..1` | 2 B | Magic | `0x45 0x42` (`"EB"`) |
 | `2` | 1 B | `wireVersion` | `0x01` (Protocol v1.0) |
 | `3` | 1 B | `ruleFlags` | `bit0=stickTheDealer`, `bit1=canadianLoner`, `bit2=defendAlone`, `bits3..7=0` |
-| `4` | 1 B | `targetScore` | `uint8` |
+| `4` | 1 B | `targetScore` | `uint8` (`0` in fixed-hand games) |
 | `5` | 1 B | `fixedHands` | `uint8` (`0` = play to `targetScore`) |
 | `6..7` | 2 B | `count` | `uint16 BE` number of decision records |
 
@@ -347,7 +372,8 @@ Headers: `Content-Type: application/octet-stream`, `X-Arena-Encoding: binary` (o
 
 ### 3.7 Timeouts, Violations & Violation Decay
 - `singleDecisionTimeoutMs = 1000`, `batchTimeoutMs = min(8000, 1000 + 25 * N)` (`batchBaseTimeoutMs = 1000`, `batchPerDecisionMs = 25`, `batchMaxTimeoutMs = 8000`). HTTP `POST` requests pass the computed deadline in the `X-Arena-Timeout-Ms` header; WebSocket frames pass it in `timeoutMs` (JSON envelope field or binary bytes `[4..5]` `uint16 BE`).
-- Violations (`TIMEOUT`, `ILLEGAL_ACTION`, `SCHEMA_ERROR`, `HTTP_ERROR`, `MISSING_BATCH_RESPONSE`) trigger deterministic legal fallback on strike 1, forfeit on strike 2 in a game (`maxViolationsPerGameBeforeForfeit = 2`), and auto-suspension at `5` consecutive transport faults or `> 2%` rolling violation rate over 50 games. A failed `/v1/decide-batch` counts as **1 violation** (not `batchSize` violations) in run/global telemetry while still applying fallback and per-game forfeit tracking on each affected table.
+- Violations (`TIMEOUT`, `ILLEGAL_ACTION`, `SCHEMA_ERROR`, `HTTP_ERROR`, `MISSING_BATCH_RESPONSE`) trigger deterministic legal fallback on strike 1, forfeit on strike 2 in a game (`maxViolationsPerGameBeforeForfeit = 2`), and in ranked runs a temporary bench at `5` consecutive transport faults, then disqualification (DQ) at a 2nd bench, 2 failed recovery probes, or a `> 2%` rolling violation rate over 50 games. A DQ in 2 ranked tournaments in a row suspends the bot. A failed `/v1/decide-batch` counts as **1 violation** (not `batchSize` violations) in run/global telemetry while still applying fallback and per-game forfeit tracking on each affected table.
+- See [Competition Rules & Governance § 4](../../docs/bot-arena/rules-and-governance.md) for benching, re-entry, and DQ.
 - **Violation Fall-Off:** `1` active violation decays per `100` consecutive clean ranked hands (`lifetimeViolations` preserved).
 
 ---
@@ -448,7 +474,7 @@ Added as `lastHand: LastHandSummary | null` on every `DecisionRequest` (`null` o
 "lastHand": {
   "handNumber": 4,
   "dealer": "W",
-  "upcard": "Jh",
+  "upcard": "Qh",
   "ownDiscard": null,
   "trump": "h",
   "maker": "N",
@@ -486,7 +512,7 @@ On `CompactDecisionItem`, omit `lh` when `lastHand === null`; otherwise include 
 "lh": [
   4,
   3,
-  9,
+  13,
   -1,
   1,
   0,

@@ -1,11 +1,15 @@
 # Euchre Bot Arena — Self-Contained Example Bot Server
 
+> [!WARNING]
+> **Deprecated — Moved to [`NextSuit-Labs/nextsuit-arena/bot-arena/baseline-bot`](https://github.com/NextSuit-Labs/nextsuit-arena/tree/main/bot-arena/baseline-bot).**
+> This copy is frozen and will no longer receive updates. Please clone or copy from `NextSuit-Labs/nextsuit-arena` instead.
+
 A **zero-dependency**, self-contained Node.js example bot server implementing **Euchre Bot Arena Protocol v1.1** (100% backwards-compatible with v1.0) for the [Euchre Bot Arena](https://nextsuit.org/arena/bots).
 
 Designed to be:
 - A ready-to-use starter template in the **`euchre-game-notation`** repository — copy this folder to start building your own Euchre Bot Arena engine.
 - Deployed directly to any **Node.js 18+ hosting environment** (VPS, Docker, Fly.io, Render, Railway, etc.) — no `npm install` or build step required.
-- Ready out of the box to pass all **52 Compliance Suite vectors** and all **9 Pipeline Tester probes** (Standard JSON, Compact JSON, Binary `EB`/`ER` wire format, gzip compression, HMAC-SHA256 authentication, and `/v1/tournament-start`).
+- Ready out of the box to pass all **Compliance Suite vectors** and all **9 Pipeline Tester probes** (Standard JSON, Compact JSON, Binary `EB`/`ER` wire format, gzip compression, HMAC-SHA256 authentication, and `/v1/tournament-start`).
 
 ---
 
@@ -66,7 +70,7 @@ Verify health:
 curl http://localhost:3001/v1/health
 ```
 
-You can also download the Arena's **52-case `bot-arena-test-vectors.json`** from the [Bot Arena](https://nextsuit.org/arena/bots) docs tab and run all compliance vectors locally against `http://localhost:3001` before deploying.
+You can also download the Arena's **`bot-arena-test-vectors.json`** from the [Bot Arena](https://nextsuit.org/arena/bots) docs tab and run all compliance vectors locally against `http://localhost:3001` before deploying.
 
 ---
 
@@ -140,7 +144,7 @@ Regardless of wire encoding (Standard JSON, Compact JSON, or Binary `EB`/`ER`), 
 | `goingAlone` | `boolean` | Whether the maker is going alone. |
 | `sittingOutSeat` | `Seat \| null` | Partner sitting out during a loner, or `null`. |
 | `scores` | `{ NS: number, EW: number }` | Current match/game score. |
-| `rules` | `{ targetScore, fixedHands?, stickTheDealer, canadianLoner, defendAlone }` | Active game rules. |
+| `rules` | `{ targetScore, fixedHands?, stickTheDealer, canadianLoner, defendAlone }` | Active game rules. In fixed-hand games `targetScore` is `0` and `fixedHands` is the hands per game: play for points there, not for the chance to reach a score. |
 | `bidHistory` | `Array<{ seat, round, action, suit?, alone? }>` | Public bidding history so far (`action`: `'PASS' \| 'ORDER_UP' \| 'CALL_TRUMP'`). |
 | `completedTricks` | `Array<{ leader, winner, plays: Array<{ seat, card }> }>` | Finished tricks in the current hand. |
 | `currentTrick` | `{ leader, leadSuit: Suit \| null, plays: Array<{ seat, card }> }` | Trick in progress (`leadSuit` is the effective suit led, or `null` when leading). |
@@ -160,7 +164,7 @@ Regardless of wire encoding (Standard JSON, Compact JSON, or Binary `EB`/`ER`), 
 ### Protocol Notes
 - **Deadlines & `X-Arena-Timeout-Ms`:** The Arena sends the exact hard HTTP deadline in `X-Arena-Timeout-Ms` (`1,000 ms` for `/v1/decide`; `min(8,000 ms, 1,000 ms + batchSize × 25 ms)` for `/v1/decide-batch`, e.g., `1,300 ms` for 12, `4,200 ms` for 128, `7,400 ms` for 256). `server.js` parses this header and passes it to both `decideFn(request, { arenaTimeoutMs })` and `decideBatchFn(requests, { arenaTimeoutMs })` so anytime/MCTS bots can budget time across the batch.
 - **Previous-Dispatch Timing Feedback (`X-Arena-Prev-*` / `context.prevTiming`):** Starting on the 2nd `/v1/decide` or `/v1/decide-batch` dispatch of a run (and forwarded over WSS via `nextsuit-bridge.cjs` v2's 11-byte binary header or JSON `prevTiming`), the Arena sends `X-Arena-Prev-Surplus-Ms`, `X-Arena-Prev-Budget-Ms`, and (after a timeout) `X-Arena-Prev-Timed-Out: 1`. `server.js` exposes these as `context.prevTiming` (`{ surplusMs, budgetMs, timedOut }`) and logs a 5-second timing comparison during active matches comparing local `(sent - recv)` time against `(budgetMs - surplusMs)` to surface external RTT/bridge overhead.
-- **Violation Escalation:** A timeout, HTTP `429`/`5xx`, missing batch `requestId`, or illegal action counts as a strike: 1st violation in a game falls back to the first legal action; 2nd violation in the same game triggers a `0–10` forfeit; 5 consecutive faults or `>2%` violation rate over 50 games auto-suspends the bot until re-verified.
+- **Violation Escalation:** A timeout, HTTP `429`/`5xx`, missing batch `requestId`, or illegal action counts as a strike: 1st violation in a game falls back to the first legal action; 2nd violation in the same game triggers a `0–10` forfeit; in ranked runs, 5 consecutive faults bench the bot for a while, and a 2nd bench or a `>2%` violation rate over 50 games disqualifies it (DQ). A DQ in 2 ranked tournaments in a row suspends the bot.
 - **Trick 5 Auto-Play:** The Arena auto-plays Trick 5 (when every player holds 1 card) without querying bots, while Tricks 1–4 are always queried (even for forced single-suit follows) to prevent timing side-channels.
 - **`rules.defendAlone` status:** `rules.defendAlone` is parsed and preserved on the wire for forward compatibility, but **Protocol v1.0 does not currently include a `DEFEND_ALONE` decision phase or action type**. Bots only need to handle the 4 decision types listed above.
 

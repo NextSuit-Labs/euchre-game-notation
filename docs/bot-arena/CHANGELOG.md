@@ -1,5 +1,9 @@
 # NextSuit Bot Arena — Changelog
 
+> [!WARNING]
+> **Deprecated — Moved to [`NextSuit-Labs/nextsuit-arena/bot-arena/CHANGELOG.md`](https://github.com/NextSuit-Labs/nextsuit-arena/blob/main/bot-arena/CHANGELOG.md).**
+> This copy is frozen and will no longer receive updates.
+
 Notable changes to the NextSuit Arena Bot Engine Protocol, compliance suite, and competition rules.
 
 Tags:
@@ -7,6 +11,32 @@ Tags:
 - **`[Rules]`** — Competition, scoring, violation, or disqualification policy updates (no bot code changes required).
 - **`[Compliance]`** — Changes to the compliance suite or pipeline probes.
 - **`[Clarification]`** — Spec documentation corrections matching existing Arena server behavior.
+
+---
+
+## 2026-12-25 — `fixedHands` in Compact JSON & Fixed-Hand Duplicate Compliance
+
+### `[Protocol]` `fh` in Compact JSON — *Additive*
+> **Action required for existing bots:** **None**, unless your Compact JSON decoder rejects unknown top-level keys. Games to a score are byte-identical.
+
+- **`fh`:** Compact JSON batches in fixed-hand games now carry `fixedHands` as the top-level key `fh` (e.g. `8`). The `r` tuple keeps its 4 elements. Standard JSON and Binary `EB` already carried `fixedHands`.
+- **Baseline Bot:** `decodeCompactBatchRequest()` in `src/baseline-bot/lib/codec.js` reads `fh` into `rules.fixedHands`.
+
+### `[Compliance]` Fixed-Hand Duplicate Cases
+> **Verified bots keep their status.** The new cases run the next time you start the suite.
+
+- Added 8 cases (`dup_*`) under the rules that Fixed-Hand Duplicate and Progressive share, and a second batch consistency check: 62 checks for v1.0 bots, 66 for v1.1.
+- Reports can carry warnings, which never fail a bot. The first one appears when a bot plays clear positions well in a game to 10 but not under those rules.
+- The offline test vectors include the `dup_*` cases. Read `rules` from each vector, and batch only vectors with the same rules.
+
+### `[Clarification]` `targetScore` Is `0` in Fixed-Hand Games
+- The spec examples showed `targetScore: 10` with `fixedHands: 8`. The Arena has always sent `targetScore: 0` there. Check `fixedHands > 0` first and play for points (Spec § 3.2).
+- **Duplicate and Progressive count different things.** Duplicate counts your point margin against the field; Progressive counts only the points your side scores. Read `format` from `TOURNAMENT_START` to tell them apart.
+
+### `[Clarification]` Suspension, Rated Play Context & Starter Bots
+- **Suspension:** one DQ is a warning; a DQ in 2 ranked tournaments in a row suspends the bot. The rules and the spec still described a suspension after the first DQ.
+- **`context`:** `TOURNAMENT_START` carries `"context": "rated_play"` for Rated Play pods (Spec § 3.2).
+- **Starter bots in the API Docs tab:** the earlier versions advertised encodings and gzip that they couldn't read. If you started from one, copy the new version, or list only `"encodings": ["json"]` and `"compression": ["none"]` and set `omitLegalActions: false`.
 
 ---
 
@@ -75,7 +105,7 @@ Tags:
 
 - **`X-Arena-Run-Id` Header (HTTP) & `runId` Envelope Field (WS):** Tournament runs now send `X-Arena-Run-Id: <runId>` on `/v1/tournament-start`, `/v1/decide`, `/v1/decide-batch` (all encodings), and `/v1/game-end` (and `runId` on WS JSON frames, forwarded as `X-Arena-Run-Id` by `nextsuit-bridge.cjs`). Bots can use this to tie decisions back to `TOURNAMENT_START` metadata and enforce per-run budgets across concurrent divisions.
 - **`POST /v1/tournament-start` Additions:** Now includes `division` (e.g. `"std_10_individual"`) and `rules` (`EuchreRules`) so bots can select division-specific models/weights before Hand 1.
-- See [Run Correlation & Pre-Flight Rules Migration Guide](./run-id-and-rules-migration.md).
+- See [Run Correlation & Pre-Flight Rules Migration Guide](./run-id-and-rules-enhancement.md).
 
 ### `[Rules]` Fair-Play & Scheduling Updates
 - **CSPRNG Batch Shuffling:** Decisions inside each `decide-batch` call are shuffled per tick so batch position cannot be used to correlate concurrent tables or rounds.

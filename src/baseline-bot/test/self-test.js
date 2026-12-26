@@ -18,6 +18,7 @@ const zlib = require('zlib');
 const { createBotServer, startServer } = require('../server');
 const { startBridge } = require('../nextsuit-bridge.cjs');
 const { DECK_24, SUITS, cardToId, seatToIndex, suitToIndex } = require('../lib/rules');
+const { decodeCompactBatchRequest } = require('../lib/codec');
 const { defaultReadTracker, chooseAction } = require('../lib/strategy');
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -454,6 +455,12 @@ async function run() {
     assert.strictEqual(compactJson.bid, 'batch-compact-1');
     assert.strictEqual(compactJson.res[0][0], 'c-1');
     assert.strictEqual(compactJson.res[0][1][0], 3); // DISCARD
+
+    // Fixed-hand games carry `fh` beside a target of 0; games to a score don't
+    assert.strictEqual('fixedHands' in decodeCompactBatchRequest(compactReq).rules, false);
+    const fixedHandRules = decodeCompactBatchRequest({ ...compactReq, r: [0, 1, 0, 0], fh: 8 }).rules;
+    assert.strictEqual(fixedHandRules.targetScore, 0);
+    assert.strictEqual(fixedHandRules.fixedHands, 8);
 
     // 7. Async decideFn, async decideBatchFn, X-Arena-Timeout-Ms forwarding, and HTTP 500 on internal handler errors
     let batchCalls = 0;

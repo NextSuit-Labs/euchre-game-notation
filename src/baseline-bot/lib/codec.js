@@ -113,6 +113,7 @@ function decodeCompactBatchRequest(payload) {
 
   const rules = {
     targetScore: payload.r[0],
+    ...(payload.fh > 0 ? { fixedHands: payload.fh } : {}),
     stickTheDealer: payload.r[1] === 1,
     canadianLoner: payload.r[2] === 1,
     defendAlone: payload.r[3] === 1,

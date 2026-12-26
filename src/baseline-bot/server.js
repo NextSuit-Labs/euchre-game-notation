@@ -725,6 +725,9 @@ function startServer(options = {}) {
 }
 
 if (require.main === module) {
+  console.warn(
+    '[Euchre Bot Server] DEPRECATED: src/baseline-bot in euchre-game-notation is frozen. Please use https://github.com/NextSuit-Labs/nextsuit-arena (bot-arena/baseline-bot) for updates.'
+  );
   let server;
   try {
     server = startServer();
